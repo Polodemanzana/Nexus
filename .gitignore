@@ -1,0 +1,16 @@
+node_modules/
+dist/
+data/
+*.log
+.DS_Store
+.vite/
+coverage/
+src-tauri/target/
+src-tauri/gen/
+.env
+.env.local
+*.local
+.test-data/
+release/
+NEXUS-Wooden-Library-*.zip
+tsconfig.tsbuildinfo

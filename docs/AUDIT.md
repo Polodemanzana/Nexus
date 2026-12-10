@@ -1,0 +1,337 @@
+# NEXUS — technical and security audit
+
+Date: 2026-12-09. Scope: the code in this repository (React + TypeScript UI,
+Node local service, SQLite, Tauri 2 shell source). No new features were added.
+
+How to reproduce:
+
+```bash
+npm install
+npm run typecheck && npm test && npm run build
+PORT=3200 NEXUS_DATA_DIR=/tmp/nexus-audit npx tsx server/index.ts &
+NEXUS_DATA_DIR=/tmp/nexus-audit npx tsx scripts/audit.ts http://127.0.0.1:3200
+npx tsx scripts/bench.ts
+npx tsx scripts/smoke.ts http://127.0.0.1:3200
+```
+
+## Verdict
+
+The web/desktop **application logic** is sound for a local single-user tool:
+SQLite relations are enforced, backups are checksum-verified, the browser
+surface is guarded, and the measured performance is good up to 5,000 notes.
+
+It is **not** release-ready as a desktop application. The Tauri packaging in
+this repository cannot start its service as configured, and the Rust shell has
+never been compiled (no toolchain in this environment). See "Desktop
+architecture" below.
+
+## Findings
+
+Severity scale: critical = data loss or full compromise without user action;
+high = full compromise or data loss with a normal action; medium = real weakness
+that needs another condition; low = hardening.
+
+### Critical
+
+No confirmed critical issue. Nothing below lets a web page or a note read or
+destroy the library without the user opening something.
+
+### High (all fixed and retested)
+
+**H1. DNS rebinding: the server accepted any `Host` header.**
+
+Before the fix a page on `evil.example` that resolves to `127.0.0.1` sent
+`Host: evil.example`; the browser treats that as same-origin, so `Sec-Fetch-Site`
+was `same-origin` and both reads and writes passed the old guard. Evidence
+before the fix:
+
+```
+POST /api/db  Host: evil.example:3000  Origin: http://evil.example:3000
+Sec-Fetch-Site: same-origin           -> 200 {"ok":true,"data":[{"ok":1}]}
+```
+
+Fix: `assertTrustedHost` in `server/http.ts` accepts only loopback host names
+(`127.0.0.1`, `localhost`, `::1`, `::ffff:127.0.0.1`), plus explicit names in
+`NEXUS_ALLOWED_HOSTS` and a proxy that supplies a matching `X-Forwarded-Host`
+(a browser page cannot set that header without a preflight, and the server
+never grants CORS). After the fix the same request returns
+`403 Untrusted Host header.` The hosted preview needs
+`NEXUS_ALLOWED_HOSTS=<preview host>`; the desktop build does not.
+
+**H2. Stored XSS through attachment uploads.**
+
+`streamStoredFile` served the client-supplied `Content-Type` inline. A file
+uploaded as `attack.html` or `x.svg` ran script on the app origin, where it
+could call `/api/db` with `Sec-Fetch-Site: same-origin`. Evidence before the
+fix: `content-type: text/html`, `content-disposition: inline`. Fix in
+`server/files.ts`: only raster images, PDF, plain text, audio and video render
+inline; everything else is `application/octet-stream` + `attachment`; every
+attachment response now carries `Content-Security-Policy: sandbox` and
+`X-Content-Type-Options: nosniff`. Retested: HTML and SVG are downloads, PNG is
+still inline.
+
+**H3. The SQL endpoint accepted schema changes and pragmas.**
+
+The UI's data layer posts SQL to `/api/db`. The guard allowed `CREATE`,
+`ALTER`, `DROP`, `VACUUM`, `ANALYZE`, `REINDEX` and `PRAGMA`. A single request
+could drop `notes` or set `PRAGMA writable_schema = ON`. Not reachable from
+another site (the cross-site guard blocks it), but it is the last line of
+defence for a renderer bug, an extension and any local caller. Fix in
+`server/sqlGuard.ts`: only `SELECT`, `WITH`, `INSERT`, `UPDATE`, `DELETE`;
+`PRAGMA`, `VACUUM`, `ATTACH` and multi-statement input are refused. Schema
+changes stay in `src/data/db/migrations.ts`, which runs inside the service.
+
+### Medium
+
+**M1. A failed restore could destroy the current database. (fixed)**
+
+`replaceWith` closed the database, deleted the `-wal`/`-shm` files and then
+copied the backup over the live file. A failed or interrupted copy left a
+corrupt library. Fix in `server/nodeDb.ts`: copy to `<db>.incoming`, run
+`PRAGMA integrity_check` on the copy, then rename it over the live file. If the
+check or the copy fails, the live database is untouched. Evidence: restoring a
+backup whose bytes were tampered with returns 400, and the note count before
+and after is identical.
+
+**M2. Wiki-link sync was one HTTP request per link. (fixed)**
+
+`syncLinks` ran one `SELECT` and one `INSERT` per `[[link]]`. A 60-link note
+produced about 120 `/api/db` calls per autosave. Fix in
+`src/data/repos/notes.ts`: one `IN (...)` lookup plus one batch insert. Measured
+at 5,000 notes: autosave with 60 links 11 ms (in-process), the same as a
+one-link save.
+
+**M3. The local API has no authentication. (open, by design)**
+
+Any process on the machine can read and write the library; `x-nexus-client: web`
+is not a secret. This is the normal threat model for a local-first desktop app,
+but it must be stated: other software, not only NEXUS, can use the API. A
+per-launch token (generated by the shell, sent by the UI) would close it.
+
+**M4. Folder import accepts any absolute path. (open)**
+
+`POST /api/import/folder {path: "/tmp/..."}` imported a Markdown file from
+outside the data directory (reproduced in `scripts/audit.ts`). It is limited to
+`.md/.markdown/.txt`, 2 MB each, 2,000 files, but it is still an arbitrary local
+read. Recommendation: a native folder picker in the shell and a path allow-list
+or one-time token for this endpoint.
+
+**M5. The Tauri package configuration does not match the shell code. (open)**
+
+- `tauri.conf.json` lists `resources: ["../server-dist/**/*"]`. Tauri copies
+  paths that start with `..` to `$RESOURCE/_up_/server-dist/...`, but
+  `sidecar_path()` in `src-tauri/src/lib.rs` looks for
+  `$RESOURCE/nexus-server[.exe]`. The file is never found, so the window opens
+  on an address where nothing listens.
+- A native executable should be declared with `bundle.externalBin` (with the
+  `-$TARGET_TRIPLE` suffix); `externalBin` is absent.
+- No Node runtime or compiled service is produced by the build; `scripts/build-sidecar.sh`
+  requires Bun (not installed here) or a Node runtime that is not included.
+- `bundle.icon` has only `icons/icon.png`; Windows needs `.ico`, macOS `.icns`.
+- `pick_port()` binds a port, closes it and passes the number to the sidecar
+  (a small race), and `wait_for_service` gives up silently after 25 s, so a
+  service that fails to start shows a blank window with no error.
+
+I changed only `beforeDevCommand` (it started a second server on port 3000 that
+the shell ignores). The packaging work needs a machine with Rust and WebKitGTK
+and it must be tested with a real installer before any claim that it works.
+
+**M6. Hard kill leaves the service running. (open)**
+
+The sidecar is killed only on `RunEvent::Exit`. If the shell crashes or is
+force-quit, the Node service keeps running (port and database handle stay
+open). A parent-death watchdog in the service or a job object on Windows is
+needed.
+
+### Low
+
+- **L1.** Restore copies backup attachments into `data/files` but does not
+  delete files added after the backup. They become orphans; the maintenance
+  report lists them. No data loss.
+- **L2.** Every static response ships
+  `Content-Security-Policy: frame-ancestors 'self' https://*.freebuff.site https://*.agent37.app`.
+  This is a preview-host relaxation in production code. Make it conditional.
+- **L3.** `stripComments` in `server/sqlGuard.ts` only removes whole-line
+  comments; an inline `--` is kept. Not exploitable after H3, but the parser is
+  weaker than it looks.
+- **L4.** `Content-Disposition` uses `filename="<percent-encoded>"` instead of
+  RFC 6266 `filename*=`. Browsers accept it; it is not ideal.
+- **L5.** Dashboard load performs about 25 separate `/api/db` calls
+  (0.35 ms each with keep-alive, so about 9 ms of overhead). Works, but it is
+  chatty and each call repeats the HTTP guard.
+- **L6.** `removeMany` and `moveMany` loop one request per note.
+- **L7. Tag order was nondeterministic. (fixed)** `group_concat` without
+  `ORDER BY` made the tag list depend on the query plan, so the UI order could
+  change and one test was flaky (it failed once during this audit with the tags
+  in reverse order). Tag lists in `notes.ts` and the markdown mirror/export in
+  `backup.ts` now sort by name.
+
+## Security checks and results
+
+| Check | Result |
+| --- | --- |
+| Default bind address | `127.0.0.1` (`HOST = NEXUS_HOST ?? '127.0.0.1'`; `ss` shows `127.0.0.1:3200`) |
+| `NEXUS_HOST=0.0.0.0` | possible by explicit env var; used only for the hosted preview. Documented; the desktop shell always sets `127.0.0.1` |
+| CSRF / cross-site | `Sec-Fetch-Site: cross-site/same-site` → 403 for reads and writes |
+| Foreign Origin | 403 |
+| `Host` not loopback | 403 (H1) |
+| Static path traversal (`/../../package.json`, encoded) | falls back to `index.html`; no file outside `dist/` |
+| Attachment id traversal | 404, id is `[\w-]+` |
+| Uploaded file name `../../pwn.md` | stored as `pwn.md` inside `data/files`; nothing written outside |
+| HTML/SVG attachment | download + `octet-stream` + `CSP: sandbox` (H2) |
+| PNG attachment | still `inline` (feature kept) |
+| SQL injection through values | bound parameters only; `title = "' OR 1=1 --"` returns 0 rows |
+| DDL / PRAGMA / ATTACH / second statement | rejected (H3) |
+| AI keys | AES-256-GCM sealed in `settings`; API returns `hasApiKey` only; no plaintext in the DB dump |
+| Telemetry / external assets | none: no analytics, fonts, CDN or Sentry; only the configured AI provider URL is contacted, and only with consent for non-loopback hosts |
+| AI-generated commands | never executed: model output is stored and rendered as sanitised Markdown; no `child_process` anywhere in `server/` |
+| Markdown rendering | raw HTML disabled in markdown-it and output sanitised with DOMPurify |
+| Tauri capabilities | `core:default` + `events:listen` + global-shortcut register/unregister only; no `fs`, `shell`, `http` or `dialog` permission is granted to the webview |
+| Attachments on disk | `0600` files, `0700` data directories, server-generated names (`uuid.ext`) |
+| Secrets file | `data/keys/secret.key`, 32 random bytes, `0600`, never logged or returned |
+
+Note on the secrets boundary: the UI's SQL endpoint can read the `settings`
+row and therefore the sealed blob. Sealing protects a database copied without
+the key file (a backup, an export of `nexus.db`), not another process running as
+the same user. The design has no privilege boundary inside one OS user.
+
+## Data integrity checks and results
+
+- Foreign keys are enforced (`PRAGMA foreign_keys = ON`); inserting an
+  attachment for a missing note returns 400.
+- `PRAGMA integrity_check` = `ok`; `PRAGMA foreign_key_check` = 0 rows.
+- WAL is active; `synchronous = NORMAL`, `busy_timeout = 5000`,
+  `BEGIN IMMEDIATE` + rollback for batch writes.
+- Backups use `VACUUM INTO` (consistent snapshot without stopping writes),
+  a manifest with note/file counts and SHA-256.
+- Tampered backup → validation fails with "checksum does not match" → restore
+  refused (400) → library unchanged.
+- Valid backup → restore succeeds, a pre-restore snapshot is created first.
+- Restore is now copy → integrity check → atomic rename.
+- Export writes one Markdown file per note (front matter), a full JSON dump and
+  the attachment bytes; import reads Markdown and front matter and reports
+  per-file errors.
+
+Known consistency gaps:
+- `notes.update` has no explicit transaction. Autosave writes the row, then
+  tags, then links; a crash between them can leave links from the previous
+  content. The note text itself is never lost.
+- Restore does not remove attachments added after the backup (orphans only).
+- `resolveReferencesTo` rebuilds inbound links from a `LIKE` scan; if two notes
+  share a title, the first id wins. Titles are not unique in the schema.
+
+## Functional checks
+
+Verified earlier in the running app (browser): note creation and reload
+persistence, split editor with autosave, wiki links and backlinks, palette
+search, quick capture into the Inbox, graph with stored relations, AI chat with
+numbered sources and refusal, vault, projects, settings data tab, light and
+dark themes.
+
+Covered this round at API and unit level: CRUD, tags, folders, backlinks, FTS5,
+attachments (upload, download headers, delete), backup/validate/restore,
+export, import, AI refusal without a provider, graph data, themes (CSS tokens
+unchanged).
+
+**Not re-verified this round in a browser:** the hosted preview tunnel answered
+403 to every request (including `/`, from the preview provider, not from
+NEXUS), so I could not click through the UI again. The UI was last verified
+before the security changes; the changes are server-side and are covered by the
+API probes, but I did not see the UI work after them.
+
+## Performance
+
+Measured with `scripts/bench.ts` (in-process, this VM, SQLite on disk, WAL):
+
+| Operation | 100 notes | 1,000 notes | 5,000 notes |
+| --- | --- | --- | --- |
+| dashboard.load() | 0.5 ms | 4.1 ms | 22.1 ms |
+| notes.list (200 rows) | 0.6 ms | 1.5 ms | 1.0 ms |
+| notes.get (links, tags) | 0.1 ms | 0.2 ms | 0.2 ms |
+| search "nginx" | 1.1 ms | 2.9 ms | 11.3 ms |
+| search "docker compose" | 4.2 ms | 7.0 ms | 19.0 ms |
+| graph.load() | 0.5 ms | 4.3 ms | 25.6 ms |
+| autosave (1 link) | 0.3 ms | 3.1 ms | 10.1 ms |
+| autosave (60 links) | 0.8 ms | 5.6 ms | 11.1 ms |
+| title change (re-resolve links) | 0.8 ms | 3.3 ms | 16.9 ms |
+| notes.create | 0.2 ms | 1.1 ms | 5.0 ms |
+
+Database at 5,000 notes with ~2 KB bodies: 48 MB. HTTP overhead:
+0.35 ms per `/api/db` call with keep-alive, 0.93 ms with a new connection.
+
+Bottlenecks, in order:
+1. `dashboard.load()` runs 8 `COUNT(*)` scans plus all projects; linear in rows.
+2. `graph.load()` loads every node and edge; 5,000 notes is 25 ms, 20,000 would
+   be about 100 ms and a large Cytoscape layout.
+3. FTS search cost grows with the number of matched documents; the `LIKE`
+   fallback for tags and folders is a scan (small tables).
+4. Each autosave rewrites the FTS row through triggers and writes WAL; that is
+   correct, and it is why autosave is ~10 ms at 5,000 notes.
+5. The dashboard's ~25 round trips (L5).
+
+No operation was above 30 ms at 5,000 notes. Long notes with code blocks were
+part of the fixture (~2 KB each, 60 links in one note).
+
+## Desktop architecture (Tauri 2 + Node sidecar)
+
+**How it is meant to work.** `lib.rs` asks the OS for a free loopback port
+(`TcpListener::bind("127.0.0.1:0")`), then spawns the sidecar with `PORT`,
+`NEXUS_HOST=127.0.0.1`, `NEXUS_DATA_DIR=<app_data_dir>/data` and
+`NODE_ENV=production`. It polls `GET /api/health` every 150 ms for up to 25 s,
+then opens a window that loads `http://127.0.0.1:<port>`.
+
+- **Port**: ephemeral, chosen by the OS, one per launch. Race window between
+  close and bind of the sidecar.
+- **Lifecycle**: child stored in `ServiceProcess`; killed and waited on at
+  `RunEvent::Exit`. No restart on crash, no orphan cleanup after a hard kill.
+- **Data directory**: `app_data_dir()/data` from Tauri (per-user, per-app-id).
+  The service also accepts `NEXUS_DATA_DIR`, which is how the sidecar gets it.
+- **Packaging**: nothing works yet. `externalBin` is not configured, the
+  resource path in `lib.rs` does not match where Tauri puts `../server-dist`,
+  and no Node runtime is shipped. Until that is solved (Bun single-file build or
+  a bundled Node), there is no installer.
+- **Server not responding**: after 25 s the window opens anyway and shows a
+  dead URL; there is no error screen or retry. This should be a real fallback
+  page.
+- **Windows installers**: need (1) a compiled service with `.exe` and the
+  target-triple name, (2) `bundle.externalBin`, (3) `icons/icon.ico`,
+  (4) WebView2 bootstrapper policy, (5) an MSI/NSIS build run on Windows with
+  the Rust toolchain. None of these was run or verified here.
+
+**Status: unverified.** The Rust shell has never been compiled in this
+environment (no `cargo`, no WebKitGTK, no root). Every statement about desktop
+behaviour above comes from reading the code and the Tauri 2 documentation, not
+from a running build.
+
+## What was run
+
+- `npm run typecheck` — pass (strict).
+- `npm test` — 61 tests, 5 files, pass (added `tests/security.test.ts`).
+- `npm run build` — pass (dist split into react/markdown/graph chunks).
+- `scripts/smoke.ts` — 16/16 pass (health, backlinks, FTS, attachments, index,
+  citations, refusal, backup, validation, export, integrity, guards).
+- `scripts/audit.ts` — 27/27 probes pass against a fresh instance
+  (Host/rebinding, cross-site, Origin, traversal, upload names, attachment
+  MIME, SQL guard, bound parameters, secrets, folder import, backup tamper,
+  restore, integrity, foreign keys, WAL).
+- `scripts/bench.ts` — table above at 100 / 1,000 / 5,000 notes.
+
+## What was not run
+
+- Tauri compilation, desktop window, sidecar start/stop, installers (no Rust,
+  no WebKitGTK, no root, no Windows).
+- A real AI provider (no Ollama or API key here). Retrieval, citations and
+  refusal were tested; model answer quality was not.
+- Multi-user or concurrent-write testing (single-user app; one service process).
+- A full browser pass after the security changes (preview tunnel returned 403).
+- Performance beyond 5,000 notes, or attachments at scale on slow disks.
+
+## Production readiness
+
+| Area | State |
+| --- | --- |
+| Local web app (single user) | Close. Security findings H1–H3 and M1–M2 are fixed and retested. |
+| Data safety | Good: WAL, FK, checksummed backups, atomic restore. Missing: transaction around note save. |
+| Performance | Good to 5,000 notes on this hardware. |
+| Desktop distribution | Not ready. Packaging, sidecar path, icon, readiness UI and process cleanup must be built and tested on a real Windows/macOS/Linux build. |
+| Supply chain / dependencies | `npm audit` was not run; no lockfile review was done in this audit. |
