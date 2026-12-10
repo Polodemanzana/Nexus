@@ -201,13 +201,30 @@ async function main() {
     }
 
     child.kill();
+    await new Promise((resolve) => {
+      if (child.exitCode !== null) return resolve();
+      const timer = setTimeout(resolve, 3000);
+      child.once('exit', () => {
+        clearTimeout(timer);
+        resolve();
+      });
+    });
+
     if (!healthy) {
       throw new Error(`El servicio compilado no respondió en ${data}. Revisa el error de arriba.`);
     }
 
     const db = path.join(data, 'nexus.db');
     log(`verificado: salud OK, SQLite creado en ${db} (${fs.existsSync(db) ? 'sí' : 'no'})`);
-    fs.rmSync(data, { recursive: true, force: true });
+
+    // Windows keeps handles on the SQLite files for a moment after the kill.
+    // Retry the cleanup and never fail the build because of a temp folder.
+    try {
+      fs.rmSync(data, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+    } catch (error) {
+      const code = error instanceof Error ? error.code ?? error.message : String(error);
+      log(`aviso: no se pudo borrar ${data} (${code}). Puedes borrarla a mano.`);
+    }
   }
 }
 
