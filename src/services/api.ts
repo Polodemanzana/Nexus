@@ -1,4 +1,14 @@
-import type { AiStatus, AiProviderConfig, BackupInfo } from '@/types';
+import type {
+  AiStatus,
+  AiProviderConfig,
+  AnimusGoals,
+  AnimusSnapshot,
+  BackupInfo,
+  CompanionConfig,
+  CompanionIntent,
+  CompanionMessage,
+  CompanionReply,
+} from '@/types';
 
 /**
  * Thin client for the loopback NEXUS API. The header below is required by the
@@ -154,6 +164,33 @@ export const api = {
     /** Proposes note links from the AI index. Writes proposals only. */
     suggest: () =>
       request<{ created: number; scanned: number; message?: string }>('/universe/suggest', json('POST', {})),
+  },
+
+  /** Global synchronisation. The server computes it from SQLite on each read. */
+  animus: {
+    snapshot: () => request<AnimusSnapshot>('/animus'),
+    setGoals: (goals: Partial<AnimusGoals>) => request<AnimusSnapshot>('/animus/goals', json('PUT', goals)),
+    acknowledge: (keys: string[]) =>
+      request<{ acknowledged: number }>('/animus/milestones/ack', json('POST', { keys })),
+  },
+
+  /** The companion: config, transcript and answers (RAG or limited mode). */
+  companion: {
+    config: () => request<CompanionConfig>('/companion/config'),
+    saveConfig: (patch: Partial<CompanionConfig>) =>
+      request<CompanionConfig>('/companion/config', json('PUT', patch)),
+    messages: (limit = 60) =>
+      request<{ messages: CompanionMessage[] }>(`/companion/messages?limit=${limit}`),
+    clear: () => request<{ cleared: boolean }>('/companion/messages', json('DELETE', { confirm: true })),
+    notice: (input: { content: string; kind: 'greeting' | 'milestone' | 'system' }) =>
+      request<{ id: string }>('/companion/notice', json('POST', input)),
+    chat: (input: {
+      question?: string;
+      intent?: CompanionIntent;
+      section?: string;
+      noteId?: string | null;
+      confirm?: boolean;
+    }) => request<CompanionReply>('/companion/chat', json('POST', input)),
   },
 
   ai: {

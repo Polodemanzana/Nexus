@@ -750,6 +750,123 @@
   }
 }
 
+/* ------------------------------------------------- animus & companion */
+/* Animus details: thin sync lines, a scanning pass and holographic ticks.
+   All of it is CSS; there is no image asset and no canvas. */
+
+@keyframes animus-scan {
+  0% {
+    transform: translateX(-40%);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translateX(140%);
+    opacity: 0;
+  }
+}
+
+@keyframes animus-breathe {
+  0%,
+  100% {
+    opacity: 0.4;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes companion-orbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@layer components {
+  .animus-track {
+    position: relative;
+    overflow: hidden;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--surface-4) 65%, transparent);
+    box-shadow:
+      inset 0 1px 2px rgba(0, 0, 0, 0.28),
+      0 1px 0 color-mix(in srgb, white 6%, transparent);
+  }
+
+  .animus-fill {
+    position: relative;
+    height: 100%;
+    border-radius: inherit;
+    background-image: linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--success) 62%, var(--accent)),
+      var(--accent) 62%,
+      color-mix(in srgb, var(--accent) 82%, white)
+    );
+    box-shadow: 0 0 12px -2px color-mix(in srgb, var(--accent) 55%, transparent);
+    transition: width 900ms cubic-bezier(0.22, 0.61, 0.36, 1);
+  }
+
+  .animus-fill::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: repeating-linear-gradient(
+      90deg,
+      rgba(0, 0, 0, 0.18) 0 1px,
+      transparent 1px 7px
+    );
+    opacity: 0.45;
+  }
+
+  .animus-scan {
+    pointer-events: none;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 22%;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      color-mix(in srgb, white 46%, transparent),
+      transparent
+    );
+    animation: animus-scan 4.8s ease-in-out infinite;
+  }
+
+  .animus-grid {
+    background-image:
+      linear-gradient(var(--grid-line) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+    background-size: 18px 18px;
+  }
+
+  .animus-node {
+    animation: animus-breathe 3.8s ease-in-out infinite;
+  }
+
+  .companion-halo {
+    animation: animus-breathe 4.2s ease-in-out infinite;
+  }
+
+  .companion-ring {
+    animation: companion-orbit 26s linear infinite;
+    transform-origin: 50% 50%;
+  }
+
+  .companion-still .animus-node,
+  .companion-still .companion-halo,
+  .companion-still .companion-ring,
+  .companion-still .animus-scan {
+    animation: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

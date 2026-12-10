@@ -8,6 +8,7 @@ import {
   Moon,
   Palette,
   ShieldCheck,
+  Sparkles,
   Sun,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -17,6 +18,7 @@ import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AiSettings } from '@/features/settings/AiSettings';
 import { DataSettings } from '@/features/settings/DataSettings';
+import { CompanionSettings } from '@/features/companion/CompanionSettings';
 import { usePreferences } from '@/features/preferences/PreferencesContext';
 import { useMeta } from '@/hooks/useWorkspace';
 import { cn, modifierKey } from '@/lib/utils';
@@ -37,6 +39,9 @@ export function SettingsPage() {
         <TabsList>
           <TabsTrigger value="workspace">
             <Palette className="size-3" /> Espacio
+          </TabsTrigger>
+          <TabsTrigger value="companion">
+            <Sparkles className="size-3" /> Compañero
           </TabsTrigger>
           <TabsTrigger value="ai">
             <ShieldCheck className="size-3" /> IA
@@ -152,6 +157,10 @@ export function SettingsPage() {
               ))}
             </CardContent>
           </Card>
+        </TabsContent>
+
+        <TabsContent value="companion" className="space-y-3">
+          <CompanionSettings />
         </TabsContent>
 
         <TabsContent value="ai" className="space-y-3">

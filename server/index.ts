@@ -38,6 +38,9 @@ import { loadAiConfig, sanitizeConfig, saveAiConfig, assertConsent, isLoopback }
 import { isReachable } from './ai/providers';
 import { demoStatus, loadDemoLibrary, removeDemoLibrary, seedDemoOnFirstRun } from '@/data/db/demo';
 import { answerWithRag, indexLibrary, retrieve } from './ai/rag';
+import { answerAsCompanion, type CompanionRequest } from './ai/companion';
+import { animusRepo } from '@/data/repos/animus';
+import { companionRepo } from '@/data/repos/companion';
 import type { AiSource } from '@/types';
 import { markdownToPlainText } from '@/lib/markdown';
 
@@ -282,6 +285,48 @@ async function handleAiInsight(body: Record<string, unknown>) {
   }
 
   return { mode, summary: result.content, model: result.model, provider: result.provider };
+}
+
+async function handleCompanionChat(body: CompanionRequest) {
+  const client = db().client;
+  const repo = companionRepo(client);
+  const config = await repo.config();
+  const aiConfig = await loadAiConfig(client);
+
+  const intent = body.intent ?? 'chat';
+  const question = typeof body.question === 'string' ? body.question.trim().slice(0, 4000) : '';
+  const label =
+    intent === 'chat'
+      ? question
+      : intent === 'sync'
+        ? '¿Cómo está mi sincronización?'
+        : intent === 'pending'
+          ? '¿Qué documentación me falta?'
+          : intent === 'relations'
+            ? 'Propón relaciones entre mis notas'
+            : intent === 'projects'
+              ? '¿Qué proyectos tengo?'
+              : 'Ayuda sobre esta pantalla';
+
+  if (!label) throw new HttpError(400, 'Escribe una pregunta o elige una acción.');
+
+  const reply = await answerAsCompanion(client, aiConfig, config, {
+    ...body,
+    question: question || label,
+    intent,
+  });
+
+  await repo.addMessage({ role: 'user', content: label, kind: 'chat' });
+  await repo.addMessage({
+    role: 'assistant',
+    content: reply.answer,
+    kind: 'chat',
+    provider: reply.provider,
+    model: reply.model,
+    sources: reply.sources,
+  });
+
+  return reply;
 }
 
 /* ---------------------------------------------------------------- dispatch */
@@ -570,6 +615,83 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse): Promi
         ? 'El proveedor respondió. Ya puedes hacer preguntas.'
         : `No hay respuesta de ${config.baseUrl}. Comprueba la URL y que el servicio esté en marcha.`,
     });
+    return;
+  }
+
+  /* ---------------------------------------------------- animus & companion */
+
+  if (pathname === '/api/animus' && method === 'GET') {
+    sendOk(res, await animusRepo(db().client).snapshot());
+    return;
+  }
+
+  if (pathname === '/api/animus/goals' && method === 'PUT') {
+    const body = await readJson<Record<string, unknown>>(req, 32 * 1024);
+    const repo = animusRepo(db().client);
+    await repo.setGoals(body as never);
+    sendOk(res, await repo.snapshot());
+    return;
+  }
+
+  if (pathname === '/api/animus/milestones/ack' && method === 'POST') {
+    const body = await readJson<{ keys?: unknown }>(req, 16 * 1024);
+    const keys = Array.isArray(body.keys) ? body.keys.filter((key): key is string => typeof key === 'string') : [];
+    await animusRepo(db().client).acknowledgeMilestones(keys);
+    sendOk(res, { acknowledged: keys.length });
+    return;
+  }
+
+  if (pathname === '/api/companion/config' && method === 'GET') {
+    sendOk(res, await companionRepo(db().client).config());
+    return;
+  }
+
+  if (pathname === '/api/companion/config' && method === 'PUT') {
+    const body = await readJson<Record<string, unknown>>(req, 32 * 1024);
+    sendOk(res, await companionRepo(db().client).saveConfig(body as never));
+    return;
+  }
+
+  if (pathname === '/api/companion/messages' && method === 'GET') {
+    const limit = Number(url.searchParams.get('limit') ?? 60);
+    sendOk(res, { messages: await companionRepo(db().client).messages(Number.isFinite(limit) ? limit : 60) });
+    return;
+  }
+
+  if (pathname === '/api/companion/messages' && method === 'DELETE') {
+    const body = await readJson<{ confirm?: boolean }>(req, 16 * 1024);
+    if (!body.confirm) {
+      throw new HttpError(400, 'Borrar la conversación es definitivo. Confírmalo primero.');
+    }
+    await companionRepo(db().client).clearAll();
+    sendOk(res, { cleared: true });
+    return;
+  }
+
+  if (pathname === '/api/companion/notice' && method === 'POST') {
+    // Greetings and milestone notices live in the transcript, never in the
+    // knowledge base. The text is built by the client from real snapshot data.
+    const body = await readJson<{ content?: unknown; kind?: unknown }>(req, 16 * 1024);
+    const content = typeof body.content === 'string' ? body.content.trim().slice(0, 2000) : '';
+    if (!content) throw new HttpError(400, 'El aviso está vacío.');
+    const kind = body.kind === 'greeting' || body.kind === 'milestone' ? body.kind : 'system';
+    // React may mount the provider twice in development, and an acknowledged
+    // milestone can still be in flight. The same notice is stored once.
+    const existing = await db().client.all<{ id: string }>(
+      'SELECT id FROM companion_messages WHERE kind = ? AND content = ? LIMIT 1',
+      [kind, content],
+    );
+    if (existing[0]) {
+      sendOk(res, { id: existing[0].id, duplicate: true });
+      return;
+    }
+    const id = await companionRepo(db().client).addMessage({ role: 'assistant', content, kind });
+    sendOk(res, { id });
+    return;
+  }
+
+  if (pathname === '/api/companion/chat' && method === 'POST') {
+    sendOk(res, await handleCompanionChat(await readJson<CompanionRequest>(req, 512 * 1024)));
     return;
   }
 

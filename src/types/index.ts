@@ -362,6 +362,133 @@ export interface SearchResults {
   folders: SearchHit[];
 }
 
+/* ------------------------------------------------ animus & companion */
+
+/**
+ * Animus: how organised and consolidated the library is. Every value below is
+ * computed from SQLite rows, never from a constant.
+ */
+export type AnimusCategoryId = 'knowledge' | 'exploration' | 'connections' | 'projects' | 'mastery';
+
+export interface AnimusCategory {
+  id: AnimusCategoryId;
+  label: string;
+  description: string;
+  /** Share of the global percentage (0–1). All weights add up to 1. */
+  weight: number;
+  /** Real measure, in units of the category (notes, tags, links…). */
+  value: number;
+  /** Units needed for this category to reach 100 %. Configurable. */
+  target: number;
+  /** Target the interface offers when the library has outgrown the current one. */
+  suggestedTarget: number;
+  /** `min(1, value / target)`. */
+  progress: number;
+  /** Points this category adds to the global percentage. */
+  contribution: number;
+  /** Actions that raise this category, in plain Spanish. */
+  actions: string[];
+}
+
+export type AnimusGoals = Record<AnimusCategoryId, number>;
+
+export interface AnimusMilestone {
+  key: string;
+  percent: number;
+  label: string;
+  description: string;
+  unlockedAt: string | null;
+  /** True once the companion has announced it. */
+  notified: boolean;
+}
+
+export interface AnimusSnapshot {
+  /** Global percentage: a high-water mark, so it never goes down. */
+  percent: number;
+  /** What the data gives right now, before the high-water mark. */
+  computed: number;
+  /** When the global percentage last rose. */
+  updatedAt: string;
+  /** When this snapshot was read. */
+  checkedAt: string;
+  categories: AnimusCategory[];
+  goals: AnimusGoals;
+  milestones: AnimusMilestone[];
+  lastMilestone: AnimusMilestone | null;
+  nextMilestone: AnimusMilestone | null;
+  totals: {
+    notes: number;
+    substantiveNotes: number;
+    tags: number;
+    concepts: number;
+    links: number;
+    documentedProjects: number;
+    masteredNotes: number;
+  };
+}
+
+export type CompanionPersonality =
+  | 'profesional'
+  | 'cercano'
+  | 'sarcastico'
+  | 'minimalista'
+  | 'personalizado';
+
+export type CompanionInterventions = 'minima' | 'equilibrada' | 'activa';
+export type CompanionFrequency = 'silenciosa' | 'baja' | 'normal';
+export type CompanionAvatar = 'orbe' | 'fragmento' | 'brujula' | 'pluma';
+
+export interface CompanionConfig {
+  name: string;
+  personality: CompanionPersonality;
+  /** Only used when personality is 'personalizado'. */
+  customInstructions: string;
+  interventions: CompanionInterventions;
+  frequency: CompanionFrequency;
+  avatar: CompanionAvatar;
+  animations: boolean;
+  spontaneous: boolean;
+  greeting: boolean;
+}
+
+export interface CompanionSource {
+  entity_type: EntityKind;
+  entity_id: string;
+  title: string;
+  excerpt: string;
+  score: number;
+  index: number;
+}
+
+export type CompanionMessageKind = 'chat' | 'greeting' | 'milestone' | 'system';
+
+export interface CompanionMessage {
+  id: string;
+  role: AiRole;
+  content: string;
+  kind: string;
+  provider: string | null;
+  model: string | null;
+  sources: CompanionSource[];
+  created_at: string;
+}
+
+export type CompanionIntent = 'chat' | 'sync' | 'pending' | 'relations' | 'projects' | 'section';
+
+export interface CompanionReply {
+  answer: string;
+  sources: CompanionSource[];
+  provider: string;
+  model: string;
+  usedModel: boolean;
+  /** 'limited' means no model was called: retrieval and numbers only. */
+  mode: 'full' | 'limited';
+  intent: CompanionIntent;
+  /** The answer asks for a confirmation before writing anything. */
+  requiresConfirmation: boolean;
+  suggestions: string[];
+}
+
 export interface BackupInfo {
   id: string;
   created_at: string;

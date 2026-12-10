@@ -367,4 +367,38 @@ export const migrations: Migration[] = [
       `UPDATE folders SET name = 'Base de conocimiento' WHERE id = 'folder-knowledge' AND name = 'Knowledge Base'`,
     ],
   },
+  {
+    id: 7,
+    name: 'animus_companion',
+    statements: [
+      // Animus synchronisation: the high-water mark keeps the global percentage
+      // from falling when a note is archived or deleted, and the milestone rows
+      // are written once, so a threshold is never announced twice.
+      `CREATE TABLE IF NOT EXISTS animus_state (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        high_water INTEGER NOT NULL DEFAULT 0 CHECK (high_water BETWEEN 0 AND 100),
+        updated_at TEXT NOT NULL
+      )`,
+      `CREATE TABLE IF NOT EXISTS animus_milestones (
+        key TEXT PRIMARY KEY,
+        percent INTEGER NOT NULL,
+        unlocked_at TEXT NOT NULL,
+        notified_at TEXT
+      )`,
+
+      // The companion keeps its own transcript. Citations are stored with the
+      // message so an old answer still shows which notes it used.
+      `CREATE TABLE IF NOT EXISTS companion_messages (
+        id TEXT PRIMARY KEY,
+        role TEXT NOT NULL CHECK (role IN ('user', 'assistant', 'system')),
+        content TEXT NOT NULL,
+        kind TEXT NOT NULL DEFAULT 'chat',
+        provider TEXT,
+        model TEXT,
+        sources TEXT NOT NULL DEFAULT '[]',
+        created_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS companion_messages_created_idx ON companion_messages(created_at)`,
+    ],
+  },
 ];

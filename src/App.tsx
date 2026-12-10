@@ -6,6 +6,8 @@ import { api } from '@/services/api';
 import { useI18n } from '@/i18n';
 import { AppShell } from '@/components/layout/AppShell';
 import { UiProvider } from '@/features/ui/UiContext';
+import { CompanionProvider } from '@/features/companion/CompanionContext';
+import { CompanionDock } from '@/features/companion/CompanionDock';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/card';
 import { DashboardPage } from '@/pages/DashboardPage';
@@ -79,7 +81,8 @@ export default function App() {
   return (
     <BootGate>
       <UiProvider>
-        <Routes>
+        <CompanionProvider>
+          <Routes>
           <Route element={<AppShell />}>
             <Route path="/" element={<DashboardPage />} />
             <Route path="/notes" element={<NotesPage />} />
@@ -95,8 +98,9 @@ export default function App() {
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
-        </Routes>
-        <Toaster
+          </Routes>
+          <CompanionDock />
+          <Toaster
           position="bottom-right"
           toastOptions={{
             style: {
@@ -107,7 +111,8 @@ export default function App() {
               borderRadius: '9px',
             },
           }}
-        />
+          />
+        </CompanionProvider>
       </UiProvider>
     </BootGate>
   );

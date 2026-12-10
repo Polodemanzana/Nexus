@@ -43,6 +43,18 @@ for the schema (imported by the app, the service and the tests).
 | `ai_sources` | citations attached to an answer: note id, title, excerpt, score |
 | `note_chunks` | RAG chunks with JSON embedding, model name, unique `(note_id, chunk_index)` |
 
+### Animus & companion (migration 7)
+
+| Table | Purpose |
+| --- | --- |
+| `animus_state` | single row (`id = 1`): `high_water` percentage and the timestamp of its last rise |
+| `animus_milestones` | one row per unlocked threshold (`key` PK, `percent`, `unlocked_at`, `notified_at`); `INSERT OR IGNORE` makes each milestone unique |
+| `companion_messages` | companion transcript: role, kind (chat/greeting/milestone/system), provider, model, `sources` JSON with the note citations; trimmed to the newest 200 rows |
+
+The companion configuration is JSON in `settings` → `companion.config`; the Animus
+objectives are JSON in `settings` → `animus.goals`. Neither table touches existing
+ones, so an older database migrates in place and an older backup restores cleanly.
+
 ## Integrity rules
 
 - Every relation is a real foreign key; `PRAGMA foreign_key_check` runs in the integrity report.

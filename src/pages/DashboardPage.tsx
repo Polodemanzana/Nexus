@@ -21,6 +21,8 @@ import { Button } from '@/components/ui/button';
 import { Badge, Card, Skeleton } from '@/components/ui/card';
 import { Menu, MenuCheckboxItem, MenuContent, MenuLabel, MenuTrigger } from '@/components/ui/menu';
 import { EmptyState, ErrorState } from '@/components/common';
+import { AnimusPanel } from '@/features/animus/AnimusPanel';
+import { CompanionCard } from '@/features/companion/CompanionCard';
 import { useDashboard } from '@/hooks/useWorkspace';
 import { useNoteMutations } from '@/hooks/useNotes';
 import { usePreferences } from '@/features/preferences/PreferencesContext';
@@ -230,6 +232,12 @@ export function DashboardPage() {
           <StripItem label="Bandeja" value={data?.totals.inbox} icon={Inbox} to="/notes" accent />
         </div>
       </section>
+
+      {/* Animus synchronisation and the companion: both read live data. */}
+      <div className="mt-4 grid gap-4 lg:grid-cols-[1.45fr_1fr]">
+        <AnimusPanel />
+        <CompanionCard />
+      </div>
 
       {dashboard.isPending || !data ? (
         <div className="mt-5 grid gap-4 lg:grid-cols-[1.6fr_1fr]">
