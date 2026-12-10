@@ -164,6 +164,23 @@ instalada usan la misma interfaz.
 - El WebView no tiene permisos de sistema de archivos, shell ni HTTP remoto: las
   capacidades de Tauri son `core:default` y el atajo global.
 
+## Problemas conocidos al compilar
+
+- **`npm ci` no ejecuta los scripts de instalación** (npm 11 avisa con
+  `allow-scripts`). Si esbuild falla con `Cannot find module @esbuild/win32-x64`
+  o `The package "esbuild" could not be found`, ejecuta:
+
+  ```powershell
+  npm approve-scripts esbuild
+  npm rebuild esbuild
+  ```
+
+  Después repite `npm run desktop:prepare`.
+- **Faltaban archivos de `src/data`** en el código fuente: `.gitignore` tenía
+  `data/` y excluía esa carpeta. Corregido con `/data/` (solo la carpeta de datos
+  de ejecución de la raíz). Si ves `Cannot find module '@/data/...'`, el árbol
+  está incompleto: usa el ZIP actual o clona la rama `main` al día.
+
 ## Comprobado y no comprobado
 
 Hecho en el entorno Linux de desarrollo:
