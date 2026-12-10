@@ -6,10 +6,31 @@ import type { AiStatus, AiProviderConfig, BackupInfo } from '@/types';
  * browser cannot drive the local API.
  */
 
+declare global {
+  interface Window {
+    /** Absolute origin of the local service. The desktop shell sets it. */
+    __NEXUS_API_BASE__?: string;
+  }
+}
+
+/**
+ * Empty in the browser (the page and the API share an origin). In the desktop
+ * shell the interface comes from the Tauri scheme, so the shell injects the
+ * loopback origin before the app starts.
+ */
+export const API_BASE: string =
+  typeof window !== 'undefined' && typeof window.__NEXUS_API_BASE__ === 'string'
+    ? window.__NEXUS_API_BASE__.replace(/\/+$/, '')
+    : '';
+
+function apiUrl(path: string): string {
+  return `${API_BASE}/api${path}`;
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`/api${path}`, {
+    response = await fetch(apiUrl(path), {
       ...init,
       headers: {
         'x-nexus-client': 'web',
@@ -53,7 +74,7 @@ export const api = {
         },
       });
     },
-    url: (id: string, download = false) => `/api/files/${id}/${download ? 'download' : 'raw'}`,
+    url: (id: string, download = false) => `${API_BASE}/api/files/${id}/${download ? 'download' : 'raw'}`,
     remove: (id: string) => request<{ done: boolean }>(`/files/${id}`, { method: 'DELETE' }),
     missing: () => request<{ missing: string[] }>('/maintenance/missing-files'),
   },
@@ -73,7 +94,7 @@ export const api = {
 
   exportLibrary: () =>
     request<{ path: string; notes: number; files: number }>('/export', json('POST', {})),
-  exportDownloadUrl: () => '/api/export/latest.json',
+  exportDownloadUrl: () => `${API_BASE}/api/export/latest.json`,
 
   backups: {
     list: () =>

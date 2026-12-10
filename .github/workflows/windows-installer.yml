@@ -1,0 +1,128 @@
+name: Instalador Windows
+
+# Builds the native NEXUS installer on a real Windows machine.
+# Freebuff and the repository need no credentials for this workflow: it only
+# reads the source and uploads the .exe as a workflow artifact.
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'server/**'
+      - 'src-tauri/**'
+      - 'scripts/build-sidecar.mjs'
+      - 'package.json'
+      - '.github/workflows/windows-installer.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-installer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  installer:
+    name: Compilar NEXUS para Windows x64
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v4
+
+      - name: Instalar Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Instalar Rust (MSVC)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache de Rust
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      # windows-latest ya trae WebView2 (Evergreen Runtime) y NSIS se descarga
+      # solo la primera vez que Tauri empaqueta.
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Comprobar TypeScript
+        run: npx tsc --noEmit
+
+      - name: Ejecutar las pruebas
+        run: npm test
+
+      - name: Compilar interfaz y servicio local
+        run: npm run desktop:prepare
+
+      - name: Comprobar el servicio (SQLite dentro del ejecutable)
+        shell: pwsh
+        run: |
+          $sidecar = 'src-tauri/binaries/nexus-server-x86_64-pc-windows-msvc.exe'
+          if (-not (Test-Path $sidecar)) { throw "No se generó $sidecar" }
+          Write-Host "Servicio: $((Get-Item $sidecar).Length) bytes"
+
+          $data = Join-Path $env:RUNNER_TEMP 'nexus-ci-data'
+          $port = 39321
+          $log = Join-Path $env:RUNNER_TEMP 'nexus-ci.log'
+          $env:PORT = "$port"
+          $env:NEXUS_HOST = '127.0.0.1'
+          $env:NEXUS_DESKTOP = '1'
+          $env:NEXUS_DATA_DIR = $data
+          $proc = Start-Process -FilePath $sidecar -PassThru -NoNewWindow `
+            -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+
+          $ok = $false
+          for ($i = 0; $i -lt 60; $i++) {
+            Start-Sleep -Milliseconds 500
+            try {
+              $response = Invoke-WebRequest -Uri "http://127.0.0.1:$port/api/health" -UseBasicParsing -TimeoutSec 2
+              if ($response.StatusCode -eq 200 -and $response.Content -match '"ok":true') { $ok = $true; break }
+            } catch { }
+          }
+
+          # Cierre limpio: el shell mata el proceso; aquí se simula igual.
+          Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+
+          if (-not $ok) {
+            Get-Content $log, "$log.err" -ErrorAction SilentlyContinue | Write-Host
+            throw 'El servicio local no respondió en Windows.'
+          }
+          if (-not (Test-Path (Join-Path $data 'nexus.db'))) { throw 'SQLite no creó nexus.db.' }
+          Write-Host 'Servicio OK: /api/health responde y nexus.db existe.'
+
+      - name: Compilar el instalador (Tauri + NSIS)
+        run: npx tauri build --target x86_64-pc-windows-msvc
+
+      - name: Publicar el instalador
+        uses: actions/upload-artifact@v4
+        with:
+          name: NEXUS-Wooden-Library-Setup-1.0.0
+          path: src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Resumen
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem 'src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe' | Select-Object -First 1
+          $hash = (Get-FileHash $installer.FullName -Algorithm SHA256).Hash.ToLower()
+          @"
+          ### Instalador generado
+
+          - Archivo: ``$($installer.Name)``
+          - Tamaño: $([math]::Round($installer.Length / 1MB, 1)) MB
+          - SHA-256: ``$hash``
+          - Descárgalo en **Artifacts** de esta ejecución.
+          "@ | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append

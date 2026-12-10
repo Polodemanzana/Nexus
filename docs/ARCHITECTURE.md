@@ -15,27 +15,34 @@
 
 The UI never embeds SQL in a component. Components call hooks, hooks call repositories,
 repositories speak to a `DbClient`. That port has exactly one implementation today
-(`HttpDbClient` → `/api/db`), and the desktop shell loads the same origin, so the browser and
-the desktop app run the same code end to end.
+(`HttpDbClient` → `/api/db`). In the browser the API is same-origin; in the desktop app the shell
+injects the loopback origin (`window.__NEXUS_API_BASE__`), so the browser and the desktop app run
+the same code end to end.
 
 ### Why the desktop shell hosts the local service instead of re-implementing it in Rust
 
 The alternative was to write the whole data layer twice (TypeScript for the browser, `rusqlite`
-for Tauri). That doubles the surface for bugs, and it cannot be verified here at all: this
-environment has no Rust toolchain, no WebKitGTK and no root to install them.
+for Tauri). That doubles the surface for bugs and splits migrations, search and backups in two.
 
-Instead the Tauri app starts the same service as a sidecar, waits for `/api/health`, and opens a
-window on `http://127.0.0.1:<port>`. Benefits:
+Instead the desktop shell starts the same service as a sidecar, waits for `/api/health`, and opens
+the interface that is bundled inside the app. Benefits:
 
 - one implementation of SQL, migrations, search, backups and RAG;
 - the browser preview and the desktop build exercise identical code;
 - the Rust shell stays small enough to review in one sitting (`src-tauri/src/lib.rs`).
 
+The sidecar is **one executable** built with Node's single executable application support
+(`npm run sidecar:build`), so nothing has to be installed on the target machine and no console
+window appears. Its path is declared as `bundle.externalBin` in `tauri.conf.json`.
+
 Costs, stated honestly:
 
-- the desktop bundle ships a runtime (Bun compile or a Node folder): ~40–70 MB;
-- the webview talks HTTP to a loopback service, so the service must bind **only** loopback;
-- the Rust shell has **not been compiled in this environment**. See "Desktop verification" below.
+- the sidecar bundles a Node runtime: the executable is about 120 MB on disk, and the NSIS
+  installer compresses it to roughly 25–35 MB;
+- the webview talks HTTP to a loopback service, so the service must bind **only** loopback, and the
+  Tauri origin needs an explicit CORS grant (`server/http.ts`);
+- the Rust shell and the installer are compiled in GitHub Actions on `windows-latest`, not in this
+  Linux environment. See "Desktop verification" below.
 
 ## 2. Modules
 
@@ -163,25 +170,29 @@ level 3, with camera animations only on level change. `docs/UNIVERSE.md` has the
 - **Auto-backup runs while the service is up** (checked every 30 minutes), not as a cron job.
 - **No multi-window or multi-user model.** One local user, one database file.
 
-## 8. Desktop verification (not done here)
+## 8. Desktop verification
 
-The Rust shell could not be compiled: no `cargo`, no `webkit2gtk-4.1`, no `libsoup-3.0`, no root.
-On a desktop machine, check:
+The Rust shell cannot be compiled here: no `cargo`, no `webkit2gtk-4.1`, no `libsoup-3.0`, no root.
+What **was** executed here: the service as one executable (Node SEA), which starts, creates SQLite,
+applies all migrations, answers `/api/health`, grants CORS to `http://tauri.localhost`, refuses a
+foreign origin, and stops when its parent pipe closes. See `docs/DESKTOP.md`.
 
-1. `./scripts/build-sidecar.sh bun` produces `server-dist/nexus-server`.
-2. `node scripts/make-icon.mjs` and then `npx tauri icon src-tauri/icons/icon.png` for platform icons.
-3. `npx tauri dev` starts the sidecar, waits for health, opens the window.
-4. Closing the app kills the sidecar (no orphan process).
-5. `Ctrl/Cmd + Shift + K` focuses the window and opens Quick Capture (the global shortcut lives in
-   `src-tauri/src/lib.rs`; capabilities grant it).
-6. `npx tauri build` produces an installer; data lands in the OS app-data directory.
+`windows-latest` does the rest in `.github/workflows/windows-installer.yml`:
 
-Known gaps in the shell as written (see `docs/AUDIT.md` M5):
+1. `npm run desktop:prepare` produces `nexus-server.exe` and `dist/`.
+2. The workflow starts that `.exe`, polls `/api/health` and checks `nexus.db` — SQLite inside the
+   packaged runtime, on Windows.
+3. `tauri build` compiles the shell and produces the NSIS installer, which is uploaded as an
+   artifact.
 
-- `resources: ["../server-dist/**/*"]` is copied to `$RESOURCE/_up_/server-dist/...`, but
-  `sidecar_path()` looks for `$RESOURCE/nexus-server`. Use `bundle.externalBin` with the
-  `-$TARGET_TRIPLE` name, or fix the resource path in `lib.rs`.
-- `bundle.icon` lists only `icon.png`; add `.ico` (Windows) and `.icns` (macOS).
+Still to confirm by hand on a Windows machine:
+
+- the installer window, the Start-menu entry and the desktop shortcut;
+- the native window, its icon and WebView2 rendering of both themes;
+- `Ctrl/Cmd + Shift + K` focusing the window and opening Quick Capture;
+- closing the app killing the sidecar (the stdin pipe and the shutdown handler cover it, but only a
+  real run proves it);
+- uninstalling keeping `%APPDATA%\NEXUS`.
 - When the service does not answer in 25 s the window still opens on a dead URL; add an error page.
 - The child is killed only on `RunEvent::Exit`; a hard kill leaves the service running.
 

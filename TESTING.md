@@ -3,15 +3,35 @@
 Lista para comprobar cada módulo en tu equipo. Marca una casilla solo cuando veas
 el resultado en pantalla.
 
-Prepara el entorno: descomprime el ZIP, ejecuta `Iniciar NEXUS.cmd` y abre
-`http://127.0.0.1:3000`. La biblioteca de ejemplo debe aparecer ya cargada.
+Hay dos formas de ejecutar NEXUS: la **aplicación instalada** (ventana nativa) y el
+**paquete portable** (navegador). La biblioteca de ejemplo debe aparecer ya
+cargada en las dos.
 
-Rutas útiles:
+- Aplicación instalada: menú Inicio → **NEXUS**. Datos en `%APPDATA%\NEXUS`.
+- Paquete portable: descomprime el ZIP, ejecuta `Iniciar NEXUS.cmd` y abre
+  `http://127.0.0.1:3000`. Datos en `data` junto al lanzador.
+
+Rutas útiles en el modo portable:
 
 - Estado del servicio: `http://127.0.0.1:3000/api/health`
 - Versión, carpeta de datos y esquema: `http://127.0.0.1:3000/api/meta`
 
-## 1. Arranque e instalación
+## 0. Aplicación de escritorio (instalador)
+
+Con `NEXUS-Wooden-Library-Setup-1.0.0.exe` instalado:
+
+- [ ] El instalador crea el acceso directo del escritorio y la entrada del menú Inicio.
+- [ ] NEXUS se abre en una ventana propia, sin navegador y sin ventana de consola.
+- [ ] La ventana se redimensiona, se maximiza y recuerda el tamaño.
+- [ ] La primera apertura crea `%APPDATA%\NEXUS` con `nexus.db`, `files`, `notes`,
+      `backups`, `exports`, `keys` y `logs`.
+- [ ] Cerrar la ventana termina también `nexus-server.exe` (Administrador de tareas).
+- [ ] Volver a abrir conserva las notas y el tema elegido.
+- [ ] SmartScreen avisa una vez: el instalador no está firmado con un certificado comercial.
+- [ ] Desinstalar deja `%APPDATA%\NEXUS` intacto; reinstalar recupera la biblioteca.
+- [ ] Si se renombra `nexus-server.exe`, NEXUS muestra la página de error con el registro.
+
+## 1. Arranque e instalación (paquete portable)
 
 - [ ] El primer arranque crea la carpeta `data` con `nexus.db`, `files`, `notes`,
       `backups`, `exports` y `keys`.

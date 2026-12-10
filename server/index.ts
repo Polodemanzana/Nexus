@@ -7,6 +7,7 @@ import { openDatabase, type DatabaseHandle } from './nodeDb';
 import { ensureDirs, paths } from './paths';
 import {
   HttpError,
+  applyCors,
   assertTrustedRequest,
   readJson,
   sendError,
@@ -292,6 +293,15 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse): Promi
 
   if (!pathname.startsWith('/api/')) {
     serveStatic(res, pathname);
+    return;
+  }
+
+  // The desktop window asks from the Tauri scheme; grant CORS to it and answer
+  // its preflight. A browser page stays same-origin and gets no grant.
+  applyCors(req, res);
+  if (method === 'OPTIONS') {
+    res.writeHead(204, { 'content-length': '0' });
+    res.end();
     return;
   }
 
@@ -750,6 +760,26 @@ async function main(): Promise<void> {
   };
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
+
+  // Desktop shell: the shell holds a pipe to this process and never writes to
+  // it. When that pipe closes, the shell is gone, so stop the service instead of
+  // leaving an orphan process behind.
+  if (process.env.NEXUS_DESKTOP === '1') {
+    process.stdin.resume();
+    process.stdin.on('end', shutdown);
+    process.stdin.on('close', shutdown);
+
+    const parent = Number(process.env.NEXUS_PARENT_PID ?? 0);
+    if (Number.isInteger(parent) && parent > 0) {
+      setInterval(() => {
+        try {
+          process.kill(parent, 0);
+        } catch {
+          shutdown();
+        }
+      }, 5000).unref();
+    }
+  }
 }
 
 process.on('uncaughtException', (error) => {

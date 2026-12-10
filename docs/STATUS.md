@@ -166,3 +166,17 @@ npm run typecheck && npm test && npm run build
 npm start                      # http://127.0.0.1:3000
 npx tsx scripts/smoke.ts       # in a second terminal
 ```
+
+## Phase 15 — Aplicación de escritorio nativa
+
+- [x] Tauri 2 configurado como aplicación real: interfaz incluida en el paquete (`frontendDist`), sin cargar URLs externas.
+- [x] Servicio local empaquetado como un único ejecutable (Node SEA) y declarado en `bundle.externalBin`.
+- [x] Identificador `com.nexus.woodenlibrary`, versión 1.0.0, instalador NSIS con accesos directos y desinstalación.
+- [x] Ventana 1280 × 820, redimensionable, maximizable, centrada, con icono propio (PNG + ICO + ICNS).
+- [x] Datos en `%APPDATA%\NEXUS` (base de datos, Markdown, adjuntos, copias, claves y registro).
+- [x] Ciclo de vida: el shell inicia y mata el servicio; el servicio se cierra si su tubería de entrada se cierra.
+- [x] Página de error local si el servicio no arranca, con motivo, carpeta de datos y registro.
+- [x] CORS limitado al origen de Tauri, solo con `NEXUS_DESKTOP=1`; una web ajena sigue recibiendo 403.
+- [x] Workflow `windows-installer.yml`: TypeScript, pruebas, SEA en Windows, healthcheck, Tauri y artifact del `.exe`.
+- [x] Probado aquí: SEA arranca, crea SQLite, 6 migraciones, demo, health 200, CORS del origen de Tauri, 403 ajeno y cierre sin huérfanos.
+- [ ] Pendiente de un equipo Windows: `tauri build`, instalador NSIS, ventana nativa, icono del menú Inicio y desinstalador.
