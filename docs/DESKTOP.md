@@ -181,6 +181,24 @@ instalada usan la misma interfaz.
   de ejecución de la raíz). Si ves `Cannot find module '@/data/...'`, el árbol
   está incompleto: usa el ZIP actual o clona la rama `main` al día.
 
+## Si la ventana se queda vacía
+
+La interfaz incluye dos redes de seguridad para no dejar una ventana de un solo
+color sin explicación:
+
+- `public/boot-guard.js` se ejecuta antes que React. Si el código de la interfaz
+  no monta en 4 segundos, o si falla la carga de un archivo del paquete, escribe
+  un panel con el motivo, el motor del WebView y la dirección de la API local.
+- Un límite de errores de React (`AppBoundary`) hace lo mismo cuando una pantalla
+  lanza una excepción después de arrancar.
+
+Además, la compilación incluye la función `devtools` de Tauri, así que **F12**
+abre las herramientas del WebView también en la versión instalada. En la pestaña
+«Consola» aparece el error exacto.
+
+Qué enviar si vuelve a pasar: una captura del panel (o de la consola con F12) y,
+si el panel no aparece, el archivo `%APPDATA%\NEXUS\logs\nexus-service.log`.
+
 ## Comprobado y no comprobado
 
 Hecho en el entorno Linux de desarrollo:
@@ -192,6 +210,10 @@ Hecho en el entorno Linux de desarrollo:
   desde el origen `http://tauri.localhost`, y 403 para un origen ajeno.
 - El servicio termina al cerrarse su entrada estándar (sin huérfanos).
 - `npx tsc --noEmit`, `npm test` y `npm run build` pasan con estos cambios.
+- El paquete de producción (`dist`) se dibuja completo en un navegador Chromium:
+  barra lateral, Inicio y datos reales de la API local.
+- El aviso de arranque aparece cuando se bloquea el archivo JavaScript principal:
+  enseña el motivo en pantalla en vez de dejar la ventana vacía.
 - Iconos de Windows (`.ico`, PNG) generados desde el icono de la app.
 
 No comprobado (no hay Windows ni Rust en este entorno):
