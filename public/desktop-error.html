@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="es" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NEXUS — no se pudo iniciar</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: 'Segoe UI', system-ui, sans-serif;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        background: #15110d;
+        color: #e8e2d8;
+      }
+      main {
+        max-width: 620px;
+        padding: 32px;
+        border: 1px solid #3a3027;
+        border-radius: 14px;
+        background: #1d1813;
+      }
+      h1 {
+        margin: 0 0 4px;
+        font-size: 20px;
+        font-weight: 600;
+      }
+      .eyebrow {
+        margin: 0 0 18px;
+        font-size: 11px;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: #c0a062;
+      }
+      p {
+        margin: 0 0 12px;
+        font-size: 13px;
+        line-height: 1.6;
+        color: #c8beb1;
+      }
+      code {
+        display: block;
+        margin: 6px 0 14px;
+        padding: 9px 11px;
+        border: 1px solid #3a3027;
+        border-radius: 8px;
+        background: #120e0b;
+        font-family: 'Cascadia Mono', Consolas, monospace;
+        font-size: 11.5px;
+        color: #e8dfd0;
+        word-break: break-all;
+      }
+      ol {
+        margin: 0 0 14px 18px;
+        padding: 0;
+        font-size: 13px;
+        line-height: 1.7;
+        color: #c8beb1;
+      }
+      .actions {
+        display: flex;
+        gap: 10px;
+        margin-top: 20px;
+      }
+      button {
+        padding: 8px 16px;
+        border: 1px solid #4a3d2f;
+        border-radius: 8px;
+        background: #2a221a;
+        color: #f0e9dd;
+        font-size: 12.5px;
+        cursor: pointer;
+      }
+      button:hover {
+        border-color: #c0a062;
+      }
+      #reason {
+        color: #f0b8a8;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p class="eyebrow">NEXUS · Biblioteca Wooden</p>
+      <h1>No se pudo iniciar el servicio local</h1>
+      <p id="reason">NEXUS no puede abrir tu biblioteca en este momento.</p>
+
+      <p>Qué puedes hacer:</p>
+      <ol>
+        <li>Cierra NEXUS y vuelve a abrirlo.</li>
+        <li>Comprueba que tu antivirus no bloquea el archivo <strong>nexus-server.exe</strong>.</li>
+        <li>Comprueba que tienes espacio libre en el disco.</li>
+        <li>Si el problema continúa, envía el archivo de registro que se indica abajo.</li>
+      </ol>
+
+      <p>Carpeta de datos:</p>
+      <code id="data">%APPDATA%\NEXUS</code>
+
+      <p>Registro del servicio:</p>
+      <code id="log">%APPDATA%\NEXUS\logs\nexus-service.log</code>
+
+      <div class="actions">
+        <button type="button" onclick="window.location.reload()">Reintentar</button>
+      </div>
+    </main>
+    <script>
+      // The shell passes the reason and the paths before the page starts.
+      var reason = window.__NEXUS_ERROR__;
+      if (typeof reason === 'string' && reason.trim()) {
+        document.getElementById('reason').textContent = reason;
+      }
+      if (typeof window.__NEXUS_DATA_DIR__ === 'string') {
+        document.getElementById('data').textContent = window.__NEXUS_DATA_DIR__;
+      }
+      if (typeof window.__NEXUS_LOG__ === 'string') {
+        document.getElementById('log').textContent = window.__NEXUS_LOG__;
+      }
+    </script>
+  </body>
+</html>

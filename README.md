@@ -49,12 +49,57 @@ Los contrastes se ajustaron para texto normal y para controles. El tema se cambi
 | Copias de seguridad con suma de comprobación, restauración con instantánea previa y copia automática | funcionando |
 | Exportar (Markdown + JSON + archivos) e importar Markdown (archivos o una carpeta) | funcionando |
 | Espejo Markdown de cada nota, reconstrucción del índice y comprobación de integridad | funcionando |
-| Escritorio Tauri 2 | código incluido, **no compilado en este entorno** (ver `docs/ARCHITECTURE.md`) |
+| Aplicación de escritorio Tauri 2 con instalador NSIS | código y workflow listos; el `.exe` se compila en GitHub Actions (ver `docs/DESKTOP.md`) |
 
-## Instalar en Windows (versión portable)
+## Instalar en Windows (aplicación de escritorio)
 
-El ZIP `NEXUS-Wooden-Library-v1.0.0.zip` es la forma más rápida de probar NEXUS en
-Windows. No hace falta instalar Node, Rust ni nada más.
+El producto final es una aplicación nativa: ventana propia, icono en el menú
+Inicio, instalador NSIS y datos en tu perfil de usuario. No abre el navegador, no
+necesita Node.js y no deja ninguna consola abierta.
+
+### Instalador
+
+`NEXUS-Wooden-Library-Setup-1.0.0.exe` se compila en un equipo Windows con Tauri 2.
+Hay dos caminos:
+
+1. **GitHub Actions (sin instalar nada).** Abre la pestaña **Actions** del
+   repositorio, elige **Instalador Windows**, pulsa **Run workflow** y, cuando
+   termine, descarga el `.exe` desde **Artifacts**. El runner `windows-latest` ya
+   trae WebView2 y Rust.
+2. **En tu equipo.** Requisitos: Windows 10/11 x64, Node.js 24, Rust estable con
+   el destino `x86_64-pc-windows-msvc`, Visual Studio Build Tools (C++) y el
+   runtime de WebView2 (viene con Windows 11). Después:
+
+   ```powershell
+   npm ci
+   npm run desktop:prepare   # interfaz + servicio local en un solo .exe
+   npm run desktop:build     # compila y empaqueta el instalador
+   ```
+
+   El instalador queda en
+   `src-tauri\target\x86_64-pc-windows-msvc\release\bundle\nsis\`.
+
+### Qué hace el instalador
+
+- Instala NEXUS en tu carpeta de usuario (no pide administrador).
+- Crea el acceso directo del escritorio y la entrada en el menú Inicio.
+- Registra la desinstalación en **Aplicaciones instaladas**.
+- **No toca tus datos**: viven en `%APPDATA%\NEXUS` y sobreviven a una
+  actualización o a una desinstalación.
+
+### Primer arranque
+
+Al abrir NEXUS desde el menú Inicio, la ventana nativa arranca el servicio local,
+crea la base de datos, aplica las migraciones y carga la biblioteca de ejemplo.
+Todo en tu equipo: no se descarga nada.
+
+## Alternativa portable (navegador)
+
+No es el producto final. Sirve para probar NEXUS sin instalar nada.
+
+El ZIP `NEXUS-Wooden-Library-v1.0.0.zip` incluye un runtime de Node para Windows,
+la interfaz compilada y un lanzador `.cmd`. No hace falta instalar Node, Rust ni
+nada más.
 
 ### Requisitos
 
@@ -103,29 +148,24 @@ Puedes definirlas antes de arrancar, por ejemplo en una copia del `.cmd`:
 | `NEXUS_DATA_DIR` | Carpeta de datos (por defecto `data` junto al programa) |
 | `NEXUS_SEED_DEMO=0` | No carga la biblioteca de ejemplo en una instalación nueva |
 
-### ¿Y el instalador `.exe`?
+### ¿Por qué el ZIP no trae el instalador?
 
-**No se incluye ningún instalador `.exe` ni versión portable nativa, porque no se
-pudieron compilar.** El entorno donde se preparó este paquete no tiene cadena de
-herramientas de Rust ni WebView2, que Tauri 2 necesita para generar el ejecutable
-de Windows. Aquí no se simula: no hay un `.exe` de NEXUS en el ZIP.
+El paquete portable se genera en un entorno Linux sin Rust ni WebView2, así que no
+puede compilar binarios de Windows. **Aquí no hay ningún `.exe` compilado y no se
+simula uno.** El código del shell de escritorio está completo en `src-tauri/`, y el
+workflow `.github/workflows/windows-installer.yml` lo compila y lo comprueba en un
+runner Windows real.
 
-La alternativa incluida es un **paquete portable real**: un runtime de Node para
-Windows, el mismo servicio local que usa la versión de escritorio y la interfaz
-compilada. La aplicación funciona completa, pero se abre en el navegador.
-
-Diferencias con la versión de escritorio:
+Diferencias con la aplicación de escritorio:
 
 - La ventana es el navegador, no una ventana nativa.
 - Hay una ventana de consola abierta mientras NEXUS funciona.
 - Algunas acciones piden una ruta absoluta escrita a mano (importar una carpeta).
 - Cerrar el navegador no cierra el servicio: hay que cerrar la ventana negra.
 
-El código del shell de escritorio está en `app/src-tauri`. Para compilarlo en un
-equipo Windows con Rust y WebView2, ver la sección «Compilación de escritorio».
-
 ## Iniciar NEXUS
 
+- **Windows, aplicación instalada:** menú Inicio → **NEXUS**, o el acceso directo del escritorio.
 - **Windows portable:** doble clic en `Iniciar NEXUS.cmd`.
 - **Desde el código fuente:** ver «Ejecutarlo desde el código fuente».
 
@@ -155,12 +195,16 @@ Más detalle sobre Freebuff, con sus límites y condiciones: [`docs/FREEBUFF.md`
 
 ## Dónde se guardan tus datos
 
+En la aplicación instalada, todo vive en `%APPDATA%\NEXUS` (por ejemplo
+`C:\Users\Ana\AppData\Roaming\NEXUS`). Nunca se escribe dentro de la carpeta de
+instalación ni del ejecutable, así que una actualización o una desinstalación no
+toca la biblioteca.
+
 En la versión portable, todo vive en la carpeta `data` que hay junto a
-`Iniciar NEXUS.cmd`. Puedes mover la aplicación completa, con su carpeta `data`,
-a otro disco o a un USB.
+`Iniciar NEXUS.cmd`.
 
 ```
-data/
+%APPDATA%\NEXUS\        (o data/ en la versión portable)
   nexus.db        Base de datos SQLite (WAL, claves foráneas, FTS5)
   files/          Bytes de los adjuntos
   notes/          Un archivo Markdown por nota (espejo portable)
@@ -190,7 +234,12 @@ biblioteca** y luego importa los Markdown en el equipo nuevo.
 
 ## Actualizar NEXUS
 
-La versión portable no se actualiza sola, y no lo intenta.
+Con la aplicación instalada, ejecuta el instalador de la versión nueva encima de
+la anterior. Windows sustituye los programas y **no toca** `%APPDATA%\NEXUS`. Al
+volver a abrir NEXUS, las migraciones pendientes se aplican solas, y son solo
+hacia delante.
+
+Para la versión portable:
 
 1. Crea una copia de la carpeta `data` (o una copia desde la app).
 2. Descomprime la versión nueva en una carpeta distinta.
@@ -217,6 +266,9 @@ vez; el número aplicado aparece en **Configuración → Datos**.
 | El antivirus marca `node.exe` | Es el runtime oficial de Node.js | Compara el SHA-256 con el de `nodejs.org`; o instala Node 22.5+ y borra `runtime` |
 | La IA no responde | Falta clave, URL, modelo o créditos | «Probar conexión» en Configuración → IA y lee el mensaje |
 | Quiero empezar de cero | Biblioteca de ejemplo cargada | Configuración → Datos → «Eliminar datos de demostración» |
+| «No se pudo iniciar el servicio local» | El antivirus bloqueó `nexus-server.exe`, o falta espacio en disco | Lee `%APPDATA%\NEXUS\logs\nexus-service.log`; añade una exclusión y vuelve a abrir NEXUS |
+| La ventana tarda unos segundos en abrir | El servicio aplica migraciones en el primer arranque | Espera: las siguientes aperturas son inmediatas |
+| SmartScreen avisa al instalar | El instalador no está firmado con un certificado comercial | «Más información» → «Ejecutar de todas formas»; el código y el workflow son públicos |
 
 Si nada de esto funciona, abre una terminal en la carpeta del programa y ejecuta
 `runtime\node\node.exe app\server.mjs` para ver el error completo.
@@ -256,10 +308,17 @@ npm run demo:remove  # lo elimina sin tocar tus notas
 npm run demo         # estado actual
 ```
 
-Volver a crear el ZIP para Windows:
+Volver a crear el ZIP portable para Windows:
 
 ```bash
 npm run package:windows   # compila y escribe release/NEXUS-Wooden-Library-v1.0.0.zip
+```
+
+Compilar la aplicación de escritorio (en Windows con Rust y WebView2):
+
+```powershell
+npm run desktop:prepare   # interfaz + servicio local en un solo .exe (externalBin)
+npm run desktop:build     # Tauri 2 + instalador NSIS
 ```
 
 ## Carpeta de datos al ejecutar el código fuente
@@ -270,19 +329,24 @@ La compilación de escritorio usa la carpeta de datos de la aplicación del sist
 
 ## Compilación de escritorio (Tauri 2)
 
-```bash
-node scripts/make-icon.mjs        # icono PNG
-./scripts/build-sidecar.sh bun    # servicio local en un solo archivo -> server-dist/nexus-server
-npx tauri build                   # o: npm run tauri dev
+```powershell
+npm run desktop:dev       # ventana nativa contra Vite, en desarrollo
+npm run sidecar:build     # solo el servicio local (prueba SQLite dentro del .exe)
+npm run desktop:build     # instalador NSIS completo
 ```
 
-El shell arranca el sidecar, espera a `/api/health` y abre la ventana en ese origen de loopback.
-La interfaz y el servicio usan la misma API HTTP en el navegador y en la compilación de escritorio,
-así que hay un solo camino de datos y un solo lugar donde vive el SQL.
+El shell arranca el servicio local (`nexus-server.exe`, un único ejecutable con
+Node y SQLite dentro), espera a `/api/health` y abre la interfaz **incluida en el
+paquete** en una ventana nativa. No carga ninguna URL externa y no necesita Node
+instalado. La interfaz y el servicio hablan la misma API HTTP que en el navegador:
+hay un solo camino de datos y un solo lugar donde vive el SQL.
 
-Este entorno no tiene cadena de herramientas de Rust, ni WebKitGTK, ni permisos de root, así que el
-shell de Rust no se pudo compilar aquí. `docs/ARCHITECTURE.md` indica qué comprobar en un equipo de
-escritorio y qué funciona ya sin él.
+Este entorno no tiene Rust ni WebView2, así que aquí **no se compiló ningún
+binario de Windows**. Lo que sí se ejecutó aquí: el servicio en un solo
+ejecutable (SEA) arranca, crea SQLite, aplica las migraciones, responde
+`/api/health` y atiende CORS del origen de Tauri. Los detalles, el flujo de
+GitHub Actions y lo que queda por comprobar están en
+[`docs/DESKTOP.md`](docs/DESKTOP.md).
 
 ## Seguridad
 
@@ -307,7 +371,8 @@ escritorio y qué funciona ya sin él.
 ```
 src/                Aplicación React (componentes, páginas, hooks, capa de datos, lib, tipos, i18n)
 server/             Servicio local: SQLite, archivos, copias, importación/exportación, IA/RAG
-src-tauri/          Shell de escritorio (Rust, configuración y capacidades de Tauri 2)
+src-tauri/          Aplicación de escritorio Tauri 2 (Rust, configuración NSIS, iconos, capacidades)
+.github/workflows/  CI: instalador NSIS compilado y comprobado en un runner Windows
 tests/              Suites de Vitest contra SQLite real
 scripts/            Prueba de humo, demo, iconos, sidecar y empaquetado para Windows
 docs/               Arquitectura, modelo de datos, estado, diseño, Universo y guías

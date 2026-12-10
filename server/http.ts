@@ -58,6 +58,54 @@ export function getHeader(req: IncomingMessage, name: string): string | undefine
   return value;
 }
 
+/** True when the local service runs inside the NEXUS desktop shell. */
+export function isDesktop(): boolean {
+  return process.env.NEXUS_DESKTOP === '1';
+}
+
+/**
+ * The Tauri window serves the interface from its own scheme, so its requests to
+ * the loopback API are cross-origin. Only this shell may do that: a page in a
+ * browser is same-origin against the API and needs no CORS grant.
+ */
+const DESKTOP_ORIGINS = new Set(['tauri://localhost', 'http://tauri.localhost', 'https://tauri.localhost']);
+
+/**
+ * Also accepts extra origins from `NEXUS_DESKTOP_ORIGINS` (comma separated).
+ * Only for local testing of the desktop path: the shell never sets it.
+ */
+function desktopOrigins(): Set<string> {
+  const origins = new Set(DESKTOP_ORIGINS);
+  for (const entry of (process.env.NEXUS_DESKTOP_ORIGINS ?? '').split(',')) {
+    const value = entry.trim().toLowerCase();
+    if (value) origins.add(value);
+  }
+  return origins;
+}
+
+export function isDesktopOrigin(origin: string | undefined): boolean {
+  if (!origin) return false;
+  return isDesktop() && desktopOrigins().has(origin.trim().toLowerCase());
+}
+
+/**
+ * Grants CORS to the desktop window only, and never to a web page. The grant is
+ * reflected back so the browser can use it without a wildcard.
+ */
+export function applyCors(req: IncomingMessage, res: ServerResponse): void {
+  const origin = getHeader(req, 'origin');
+  if (!isDesktopOrigin(origin)) return;
+  res.setHeader('access-control-allow-origin', origin as string);
+  res.setHeader('vary', 'origin');
+  res.setHeader('access-control-allow-methods', 'GET, POST, PUT, DELETE, OPTIONS');
+  res.setHeader(
+    'access-control-allow-headers',
+    'content-type, x-nexus-client, x-filename, x-note-id, x-requested-with',
+  );
+  res.setHeader('access-control-max-age', '600');
+  res.setHeader('access-control-allow-private-network', 'true');
+}
+
 function hostnameOf(value: string): string {
   const trimmed = value.trim().toLowerCase();
   if (trimmed.startsWith('[')) {
@@ -105,6 +153,11 @@ export function assertTrustedHost(req: IncomingMessage): void {
 export function assertTrustedRequest(req: IncomingMessage, method: string): void {
   assertTrustedHost(req);
 
+  // The desktop window is the app itself: its own origin, loopback Host, and a
+  // preflight for every write. Nothing else gets this pass.
+  const originHeader = getHeader(req, 'origin');
+  if (isDesktopOrigin(originHeader)) return;
+
   // Browsers label every request with its relationship to the page. Anything
   // coming from another site is refused, whatever the Origin header claims.
   const site = getHeader(req, 'sec-fetch-site');
@@ -112,7 +165,7 @@ export function assertTrustedRequest(req: IncomingMessage, method: string): void
     throw new HttpError(403, 'Cross-site requests are not allowed.');
   }
 
-  const origin = getHeader(req, 'origin');
+  const origin = originHeader;
   if (origin && origin !== 'null' && site !== 'same-origin') {
     // hostname-only comparison, but the Host header is already loopback or
     // proxy-forwarded, so a page cannot claim it.

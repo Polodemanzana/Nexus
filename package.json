@@ -20,6 +20,10 @@
     "demo:load": "tsx scripts/demo.ts load",
     "demo:remove": "tsx scripts/demo.ts remove",
     "package:windows": "npm run build && node scripts/package-windows.mjs",
+    "sidecar:build": "node scripts/build-sidecar.mjs",
+    "desktop:prepare": "npm run build && node scripts/build-sidecar.mjs",
+    "desktop:dev": "tauri dev",
+    "desktop:build": "tauri build",
     "tauri": "tauri"
   },
   "dependencies": {
@@ -62,6 +66,8 @@
     "@vitejs/plugin-react": "^4.3.4",
     "concurrently": "^9.1.2",
     "cross-env": "^7.0.3",
+    "esbuild": "^0.28.2",
+    "postject": "^1.0.0-alpha.6",
     "tailwindcss": "^4.0.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",

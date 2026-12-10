@@ -25,27 +25,23 @@ con el runtime descargado de `nodejs.org` y verificado por HTTPS.
 ## Por qué no hay un `.exe` con instalador
 
 Tauri 2 necesita Rust, un enlazador de Windows y WebView2 para generar el
-ejecutable y el instalador MSI/NSIS. Este entorno no tiene cadena de herramientas
-de Rust ni puede instalar paquetes de sistema, así que **no se compiló ningún
-ejecutable de NEXUS** y no se simula uno.
+ejecutable y el instalador NSIS. Este entorno no tiene cadena de herramientas de
+Rust ni puede instalar paquetes de sistema, así que **no se compiló ningún
+ejecutable de NEXUS aquí** y no se simula uno.
 
-La ruta portable usa el mismo servicio y la misma interfaz que la versión de
-escritorio. La diferencia es la ventana: un navegador en lugar de WebView2.
+El instalador nativo se compila en GitHub Actions (`windows-latest`) o en un
+equipo Windows. El ZIP portable es solo una alternativa para probar sin instalar.
+Pasos completos: [`docs/DESKTOP.md`](DESKTOP.md).
 
-Para compilar el instalador en un equipo Windows con Visual Studio Build Tools,
-Rust y WebView2:
-
-```bash
-npm install
-npm run build
-# El sidecar necesita bun o un runtime de Node junto al shell.
-./scripts/build-sidecar.sh bun
-cd src-tauri && cargo tauri build
+```powershell
+npm ci
+npm run desktop:prepare   # dist/ + src-tauri/binaries/nexus-server-<triple>.exe
+npm run desktop:build     # Tauri 2 + NSIS -> bundle/nsis/NEXUS-Wooden-Library-Setup-1.0.0.exe
 ```
 
 ## Qué se comprueba antes de empaquetar
 
-Hecho en este entorno (Linux, Node 24.22):
+Hecho en este entorno (Linux, Node 24.22), para el paquete portable:
 
 - `npx tsc --noEmit` sin errores.
 - `npx vitest run`: 75 pruebas contra SQLite real, incluidas las de la biblioteca
