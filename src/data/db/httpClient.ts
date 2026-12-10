@@ -16,7 +16,10 @@ export class HttpDbClient implements DbClient {
     try {
       response = await fetch(`${this.baseUrl}/db`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: {
+          'content-type': 'application/json',
+          'x-nexus-client': 'web',
+        },
         body: JSON.stringify(payload),
       });
     } catch {

@@ -74,11 +74,11 @@ export function CompanionDock() {
         aria-label={`Abrir a ${name}`}
         title={`${name} · ${config ? COMPANION_PERSONALITY_LABELS[config.personality] : 'compañero'}`}
       >
-        <CompanionAvatar avatar={avatar} size={30} animated={config?.animations ?? true} />
+        <CompanionAvatar avatar={avatar} size={30} animated={config?.animations ?? true} state="idle" />
         <span className="text-[11px] font-medium text-[var(--foreground-muted)] transition-colors group-hover:text-[var(--foreground)]">
           {name}
         </span>
-        <span className="size-1.5 rounded-full bg-[var(--success)]" aria-hidden="true" />
+        <span className="size-1.5 rounded-full bg-[var(--success)] motion-pulse" aria-hidden="true" />
       </button>
     );
   }
@@ -90,7 +90,7 @@ export function CompanionDock() {
       className="fixed bottom-4 right-4 z-50 flex h-[min(620px,calc(100vh-2rem))] w-[min(400px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-[14px] border border-[var(--border-strong)] bg-[var(--surface)] shadow-[var(--elevation-3)] animate-[slide-up_200ms_ease-out]"
     >
       <header className="wood-grain flex shrink-0 items-center gap-2.5 border-b border-[var(--border)] px-3 py-2.5">
-        <CompanionAvatar avatar={avatar} size={34} animated={config?.animations ?? true} />
+        <CompanionAvatar avatar={avatar} size={34} animated={config?.animations ?? true} state={isSending ? 'thinking' : 'idle'} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-[12.5px] font-semibold text-[var(--foreground)]">{name}</p>
           <p className="truncate text-[10px] text-[var(--foreground-subtle)]">
@@ -227,7 +227,7 @@ function MessageBubble({
 
   return (
     <div className="flex gap-2">
-      <CompanionAvatar avatar={avatar} size={22} animated={animated} className="mt-0.5" />
+      <CompanionAvatar avatar={avatar} size={22} animated={animated} state="idle" className="mt-0.5" />
       <div className="min-w-0 flex-1">
         <div
           className={cn(

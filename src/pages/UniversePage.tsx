@@ -17,11 +17,14 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { ErrorState } from '@/components/common';
+import { EmptyState, ErrorState } from '@/components/common';
 import { NodePanel } from '@/components/universe/NodePanel';
 import { ConceptDialog, PickerDialog } from '@/components/universe/dialogs';
 import { useUniverse, useUniverseMutations } from '@/hooks/useUniverse';
 import { usePreferences } from '@/features/preferences/PreferencesContext';
+import { useEagleVision } from '@/features/eagleVision/EagleVisionContext';
+import { useEagleVisionData } from '@/features/eagleVision/useEagleVisionData';
+import { computeEagleHighlights } from '@/features/eagleVision/perception';
 import { REGIONS, REGION_BY_ID } from '@/features/universe/regions';
 import {
   blobPath,
@@ -79,6 +82,8 @@ export function UniversePage() {
   const mutations = useUniverseMutations();
   const navigate = useNavigate();
   const { preferences } = usePreferences();
+  const eagle = useEagleVision();
+  const eagleData = useEagleVisionData(eagle.active || eagle.phase !== 'idle');
 
   const container = React.useRef<HTMLDivElement>(null);
   const cy = React.useRef<Core | null>(null);
@@ -252,7 +257,7 @@ export function UniversePage() {
             shape: 'data(shape)' as cytoscape.Css.NodeShape,
             'font-size': 9.5,
             'font-family': 'Inter, system-ui, sans-serif',
-            'font-weight': 450,
+            'font-weight': 400,
             color: labelColor,
             'text-valign': 'bottom',
             'text-margin-y': 6,
@@ -288,7 +293,7 @@ export function UniversePage() {
         },
         {
           selector: 'node.kind-project',
-          style: { 'font-weight': 550, 'font-size': 10 },
+          style: { 'font-weight': 600, 'font-size': 10 },
         },
         {
           selector: 'node.label-on',
@@ -300,7 +305,7 @@ export function UniversePage() {
         },
         {
           selector: 'node.hub',
-          style: { 'text-opacity': 1, 'font-size': 10, 'font-weight': 550 },
+          style: { 'text-opacity': 1, 'font-size': 10, 'font-weight': 600 },
         },
         {
           selector: 'node.selected',
@@ -384,6 +389,13 @@ export function UniversePage() {
         },
         { selector: 'edge.dim', style: { opacity: 0.05 } },
         { selector: '.hide', style: { display: 'none' } },
+        { selector: 'node.ev-focus', style: { 'background-color': '#5fb3ff', 'border-color': '#cfe3ff', 'border-width': 3, 'underlay-color': '#5fb3ff', 'underlay-opacity': 0.4, 'underlay-padding': 10, 'text-opacity': 1, opacity: 1 } },
+        { selector: 'node.ev-direct', style: { 'background-color': '#7fc9ff', 'border-color': '#5fb3ff', 'border-width': 2, 'text-opacity': 1, opacity: 1 } },
+        { selector: 'node.ev-indirect', style: { 'background-color': '#3a5a8a', 'border-color': '#5fb3ff', 'border-opacity': 0.6, opacity: 0.8 } },
+        { selector: 'node.ev-mode', style: { 'border-color': '#5fb3ff', 'border-width': 1.8 } },
+        { selector: 'node.ev-dim', style: { opacity: 0.12 } },
+        { selector: 'edge.ev-edge-direct', style: { 'line-color': '#5fb3ff', width: 2, opacity: 0.9 } },
+        { selector: 'edge.ev-edge-dim', style: { opacity: 0.04 } },
       ],
       layout: { name: 'preset', fit: false, padding: 70 },
     });
@@ -568,6 +580,45 @@ export function UniversePage() {
       });
     }
   }, [selectedId, regionId, elements, showAll]);
+
+  /* --------------------------------------------------- Eagle Vision highlight */
+  React.useEffect(() => {
+    const instance = cy.current;
+    if (!instance || !data) return;
+    instance.elements().removeClass('ev-focus ev-direct ev-indirect ev-mode ev-dim ev-edge-direct ev-edge-dim');
+
+    if (!eagle.active) return;
+
+    const highlight = computeEagleHighlights(
+      data,
+      eagleData.items?.[eagle.mode] ?? [],
+      eagle.selectedItem,
+      selectedId,
+      (edge) => (edge as { kind?: string }).kind !== 'suggestion',
+    );
+    const focusId = highlight.focusId;
+    const direct = new Set(highlight.direct);
+    const indirect = new Set(highlight.indirect);
+    const modeNodes = new Set(highlight.modeNodes);
+
+    instance.nodes().forEach((el) => {
+      const id = el.id();
+      el.addClass('ev-dim');
+      if (modeNodes.has(id)) { el.removeClass('ev-dim'); el.addClass('ev-mode'); }
+      if (indirect.has(id)) { el.removeClass('ev-dim'); el.addClass('ev-indirect'); }
+      if (direct.has(id)) { el.removeClass('ev-dim'); el.addClass('ev-direct'); }
+      if (focusId && id === focusId) { el.removeClass('ev-dim'); el.addClass('ev-focus'); }
+    });
+
+    instance.edges().forEach((el) => {
+      const s = el.source().id();
+      const t = el.target().id();
+      const relevant = (id: string) =>
+        id === focusId || direct.has(id) || indirect.has(id) || modeNodes.has(id);
+      if (relevant(s) && relevant(t)) el.addClass('ev-edge-direct');
+      else el.addClass('ev-edge-dim');
+    });
+  }, [eagle.active, eagle.mode, eagle.selectedItem, eagleData.items, selectedId, data]);
 
   /* ------------------------------------------------------------- helpers */
 
@@ -927,6 +978,16 @@ export function UniversePage() {
             </button>
           ) : null}
           <Button
+            variant={eagle.active ? 'secondary' : 'ghost'}
+            size="sm"
+            className="gap-1.5"
+            onClick={eagle.toggle}
+            title="Activar Eagle Vision"
+          >
+            <Eye />
+            Eagle Vision
+          </Button>
+          <Button
             variant="secondary"
             size="sm"
             className="gap-1.5"
@@ -1205,6 +1266,15 @@ export function UniversePage() {
             <ErrorState error={universe.error} onRetry={() => void universe.refetch()} />
           </div>
         ) : null}
+        {!universe.isPending && !universe.isError && (data?.nodes.length ?? 0) === 0 ? (
+          <div className="absolute inset-0 z-10 flex items-center justify-center p-6">
+            <EmptyState
+              icon={Compass}
+              title="Aún no hay nodos en el universo"
+              description="Crea una nota, un proyecto o un concepto para que aparezca aquí. El universo solo muestra datos reales."
+            />
+          </div>
+        ) : null}
 
         {selectedNode && data ? (
           <NodePanel
@@ -1311,7 +1381,7 @@ function ZoomButton({
       onClick={onClick}
       aria-label={label}
       title={label}
-      className="grid size-[30px] place-items-center text-[var(--foreground-muted)] transition-colors hover:bg-[var(--surface-3)] hover:text-[var(--foreground)] [&_svg]:size-3.5"
+      className="motion-press grid size-[30px] place-items-center text-[var(--foreground-muted)] transition-colors hover:bg-[var(--surface-3)] hover:text-[var(--foreground)] [&_svg]:size-3.5"
     >
       {children}
     </button>

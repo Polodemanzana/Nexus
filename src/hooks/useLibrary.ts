@@ -22,6 +22,7 @@ export function useRefresh() {
     if (options.projects !== false) void queryClient.invalidateQueries({ queryKey: ['project'] });
     if (options.graph !== false) void queryClient.invalidateQueries({ queryKey: queryKeys.graph });
     if (options.graph !== false) void queryClient.invalidateQueries({ queryKey: queryKeys.universe });
+    void queryClient.invalidateQueries({ queryKey: ['project-universe'] });
     if (options.dashboard !== false) void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
     if (options.ai) {
       void queryClient.invalidateQueries({ queryKey: queryKeys.aiStatus });

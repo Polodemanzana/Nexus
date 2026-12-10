@@ -16,7 +16,7 @@ export function CompanionCard() {
   return (
     <Card className="relative flex min-h-0 flex-col overflow-hidden px-3.5 pb-3 pt-3">
       <div className="flex items-center gap-2">
-        <CompanionAvatar avatar={config?.avatar ?? 'orbe'} size={24} animated={config?.animations ?? true} />
+        <CompanionAvatar avatar={config?.avatar ?? 'orbe'} size={24} animated={config?.animations ?? true} state="idle" />
         <h2 className="text-[11.5px] font-medium tracking-[-0.005em] text-[var(--foreground)]">{name}</h2>
         <Badge variant={mode === 'full' ? 'accent' : 'outline'} className="ml-auto">
           {mode === 'full' ? 'IA conectada' : 'Modo lectura'}

@@ -6,7 +6,8 @@ export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElemen
     <div
       className={cn(
         'card-library rounded-[11px] border border-[var(--border)] bg-[var(--surface)]',
-        'transition-[border-color,box-shadow,background-color] duration-200',
+        'transition-[border-color,box-shadow,background-color,transform] duration-200',
+        'hover:-translate-y-[1px] hover:shadow-[var(--elevation-2)]',
         className,
       )}
       {...props}

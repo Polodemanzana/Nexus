@@ -1,14 +1,16 @@
 import * as React from 'react';
-import { Outlet } from 'react-router-dom';
+import { Outlet, useLocation } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
 import { CommandPalette } from '@/components/CommandPalette';
 import { QuickCapture } from '@/components/QuickCapture';
+import { EagleVisionOverlay } from '@/features/eagleVision/EagleVisionOverlay';
 import { useUi } from '@/features/ui/UiContext';
 import { listenQuickCapture } from '@/services/desktop';
 
 export function AppShell() {
   const { openCapture } = useUi();
+  const location = useLocation();
 
   React.useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -24,11 +26,14 @@ export function AppShell() {
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar />
         <main className="min-h-0 flex-1 overflow-y-auto">
-          <Outlet />
+          <div key={location.pathname} className="page-enter h-full min-h-0">
+            <Outlet />
+          </div>
         </main>
       </div>
       <CommandPalette />
       <QuickCapture />
+      <EagleVisionOverlay />
     </div>
   );
 }

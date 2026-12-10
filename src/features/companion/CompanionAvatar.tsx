@@ -6,16 +6,20 @@ import type { CompanionAvatar as AvatarId } from '@/types';
  * palette so the companion reads as part of the library, not as a sci-fi toy.
  * Pure SVG: no image asset, no canvas, and it follows the theme tokens.
  */
+export type CompanionState = 'idle' | 'listening' | 'thinking' | 'speaking' | 'celebrating';
+
 export function CompanionAvatar({
   avatar,
   size = 40,
   animated = true,
+  state = 'idle',
   className,
   label,
 }: {
   avatar: AvatarId;
   size?: number;
   animated?: boolean;
+  state?: CompanionState;
   className?: string;
   label?: string;
 }) {
@@ -26,9 +30,10 @@ export function CompanionAvatar({
   return (
     <span
       className={cn(
-        'relative inline-grid shrink-0 place-items-center overflow-hidden rounded-full',
+        'companion-avatar relative inline-grid shrink-0 place-items-center overflow-hidden rounded-full',
         'border border-[color-mix(in_srgb,var(--accent)_38%,var(--border))]',
         'bg-[radial-gradient(120%_120%_at_30%_20%,color-mix(in_srgb,var(--accent)_18%,var(--surface)),var(--surface-2))]',
+        animated && `companion-state-${state}`,
         !animated && 'companion-still',
         className,
       )}

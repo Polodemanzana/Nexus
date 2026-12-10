@@ -497,3 +497,137 @@ export interface BackupInfo {
   files: number;
   path: string;
 }
+
+/* ------------------------------------------------ memory fragments */
+
+export type MemoryFragmentCategory =
+  | 'echo'
+  | 'discovery'
+  | 'connection'
+  | 'incomplete'
+  | 'project'
+  | 'milestone';
+
+export type MemoryFragmentStatus = 'new' | 'reviewed' | 'saved' | 'dismissed';
+
+export interface MemoryFragment {
+  id: string;
+  category: MemoryFragmentCategory;
+  title: string;
+  description: string;
+  reason: string;
+  noteIds: string[];
+  projectIds: string[];
+  tags: string[];
+  status: MemoryFragmentStatus;
+  discoveredAt: string;
+  updatedAt: string;
+}
+
+export interface MemoryFragmentStats {
+  total: number;
+  newCount: number;
+  reviewed: number;
+  saved: number;
+  dismissed: number;
+  byCategory: Record<MemoryFragmentCategory, number>;
+}
+
+export interface MemoryExplorationStep {
+  label: string;
+  count: number;
+}
+
+export interface MemoryExplorationResult {
+  discovered: number;
+  newCount: number;
+  steps: MemoryExplorationStep[];
+  exploredAt: string;
+}
+
+
+/* ------------------------------------------------ eagle vision */
+
+export type EagleVisionMode = 'connections' | 'discoveries' | 'anomalies' | 'memories' | 'objectives';
+
+export interface EagleItem {
+  id: string;
+  mode: EagleVisionMode;
+  kind: string;
+  title: string;
+  subtitle?: string;
+  description?: string;
+  connections: string[];
+  severity?: 'low' | 'medium' | 'high';
+  noteId?: string;
+  projectId?: string;
+  memoryId?: string;
+}
+
+
+/* ------------------------------------------------ project universe */
+
+export type ProjectElementStatus = 'implemented' | 'pending' | 'incomplete' | 'blocked';
+export type ProjectGoalStatus = 'pending' | 'in_progress' | 'completed' | 'blocked';
+export type ProjectRelationKind =
+  | 'executes'
+  | 'depends_on'
+  | 'hosted_in'
+  | 'connects_to'
+  | 'protects'
+  | 'uses'
+  | 'documents'
+  | 'part_of';
+
+export interface ProjectElement {
+  id: string;
+  project_id: string;
+  name: string;
+  description: string;
+  category: string;
+  type: string;
+  status: ProjectElementStatus;
+  technologies: string[];
+  tags: string[];
+  note_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProjectElementRelation {
+  source_id: string;
+  target_id: string;
+  kind: ProjectRelationKind;
+  created_at: string;
+}
+
+export interface ProjectGoal {
+  id: string;
+  project_id: string;
+  element_id: string | null;
+  title: string;
+  status: ProjectGoalStatus;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProjectUniverseStats {
+  elements: number;
+  implemented: number;
+  pending: number;
+  incomplete: number;
+  blocked: number;
+  isolated: number;
+  incompleteDependencies: number;
+  goalsTotal: number;
+  goalsCompleted: number;
+  progress: number;
+}
+
+export interface ProjectUniverseData {
+  projectId: string;
+  elements: ProjectElement[];
+  relations: ProjectElementRelation[];
+  goals: ProjectGoal[];
+  stats: ProjectUniverseStats;
+}

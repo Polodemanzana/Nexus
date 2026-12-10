@@ -1,4 +1,4 @@
-import { ChevronRight, Moon, Plus, Search, Sun, Zap } from 'lucide-react';
+import { ChevronRight, Eye, Moon, Plus, Search, Sun, Zap } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useNoteMutations } from '@/hooks/useNotes';
@@ -7,6 +7,7 @@ import { Kbd } from '@/components/ui/card';
 import { Tooltip } from '@/components/ui/tooltip';
 import { usePreferences } from '@/features/preferences/PreferencesContext';
 import { useUi } from '@/features/ui/UiContext';
+import { useEagleVision } from '@/features/eagleVision/EagleVisionContext';
 import { modifierKey } from '@/lib/utils';
 
 const TITLES: { match: RegExp; section: string; title: string }[] = [
@@ -27,6 +28,7 @@ const TITLES: { match: RegExp; section: string; title: string }[] = [
 export function Topbar() {
   const { preferences, toggleTheme } = usePreferences();
   const { openPalette, openCapture } = useUi();
+  const eagle = useEagleVision();
   const location = useLocation();
   const navigate = useNavigate();
   const createNote = useNoteMutations().create;
@@ -71,6 +73,17 @@ export function Topbar() {
         <Tooltip content={`Captura rápida · ${modifierKey()} ⇧ K`}>
           <Button variant="ghost" size="icon-sm" onClick={openCapture} aria-label="Captura rápida">
             <Zap />
+          </Button>
+        </Tooltip>
+        <Tooltip content="Eagle Vision · percepción del Animus">
+          <Button
+            variant={eagle.active ? 'secondary' : 'ghost'}
+            size="icon-sm"
+            onClick={eagle.toggle}
+            aria-label="Activar Eagle Vision"
+            aria-pressed={eagle.active}
+          >
+            <Eye />
           </Button>
         </Tooltip>
         <Tooltip content={onNotePage ? 'Nueva nota' : 'Nueva nota'}>

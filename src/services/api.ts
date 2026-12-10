@@ -8,6 +8,9 @@ import type {
   CompanionIntent,
   CompanionMessage,
   CompanionReply,
+  MemoryExplorationResult,
+  MemoryFragment,
+  MemoryFragmentStats,
 } from '@/types';
 
 /**
@@ -191,6 +194,27 @@ export const api = {
       noteId?: string | null;
       confirm?: boolean;
     }) => request<CompanionReply>('/companion/chat', json('POST', input)),
+  },
+
+  memoryFragments: {
+    list: (status?: string) =>
+      request<{ fragments: MemoryFragment[] }>(
+        `/memory-fragments${status ? `?status=${encodeURIComponent(status)}` : ''}`,
+      ),
+    stats: () => request<MemoryFragmentStats>('/memory-fragments/stats'),
+    explore: () => request<MemoryExplorationResult>('/memory-fragments/explore', json('POST', {})),
+    create: (input: {
+      category?: string;
+      title: string;
+      description?: string;
+      reason?: string;
+      noteIds?: string[];
+      projectIds?: string[];
+      tags?: string[];
+      status?: string;
+    }) => request<{ id: string }>('/memory-fragments', json('POST', input)),
+    setStatus: (id: string, status: string) =>
+      request<{ done: boolean }>(`/memory-fragments/${encodeURIComponent(id)}/status`, json('POST', { status })),
   },
 
   ai: {

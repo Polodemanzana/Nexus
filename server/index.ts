@@ -41,6 +41,7 @@ import { answerWithRag, indexLibrary, retrieve } from './ai/rag';
 import { answerAsCompanion, type CompanionRequest } from './ai/companion';
 import { animusRepo } from '@/data/repos/animus';
 import { companionRepo } from '@/data/repos/companion';
+import { memoryFragmentsRepo } from '@/data/repos/memoryFragments';
 import type { AiSource } from '@/types';
 import { markdownToPlainText } from '@/lib/markdown';
 
@@ -692,6 +693,65 @@ async function route(req: http.IncomingMessage, res: http.ServerResponse): Promi
 
   if (pathname === '/api/companion/chat' && method === 'POST') {
     sendOk(res, await handleCompanionChat(await readJson<CompanionRequest>(req, 512 * 1024)));
+    return;
+  }
+
+  /* ---------------------------------------------------- memory fragments */
+
+  if (pathname === '/api/memory-fragments' && method === 'GET') {
+    const status = url.searchParams.get('status');
+    const repo = memoryFragmentsRepo(db().client);
+    sendOk(res, { fragments: await repo.list(status && ['new','reviewed','saved','dismissed'].includes(status) ? (status as never) : undefined) });
+    return;
+  }
+
+  if (pathname === '/api/memory-fragments' && method === 'POST') {
+    const body = await readJson<{
+      category?: unknown;
+      title?: unknown;
+      description?: unknown;
+      reason?: unknown;
+      noteIds?: unknown;
+      projectIds?: unknown;
+      tags?: unknown;
+      status?: unknown;
+    }>(req, 64 * 1024);
+    const category = typeof body.category === 'string' ? body.category : 'discovery';
+    const title = typeof body.title === 'string' ? body.title : '';
+    if (!title.trim()) throw new HttpError(400, 'Título requerido.');
+    const id = await memoryFragmentsRepo(db().client).create({
+      category: category as never,
+      title,
+      description: typeof body.description === 'string' ? body.description : '',
+      reason: typeof body.reason === 'string' ? body.reason : '',
+      noteIds: Array.isArray(body.noteIds) ? body.noteIds.filter((x): x is string => typeof x === 'string') : [],
+      projectIds: Array.isArray(body.projectIds) ? body.projectIds.filter((x): x is string => typeof x === 'string') : [],
+      tags: Array.isArray(body.tags) ? body.tags.filter((x): x is string => typeof x === 'string') : [],
+      status: typeof body.status === 'string' ? (body.status as never) : undefined,
+    });
+    sendOk(res, { id });
+    return;
+  }
+
+  if (pathname === '/api/memory-fragments/stats' && method === 'GET') {
+    sendOk(res, await memoryFragmentsRepo(db().client).stats());
+    return;
+  }
+
+  if (pathname === '/api/memory-fragments/explore' && method === 'POST') {
+    sendOk(res, await memoryFragmentsRepo(db().client).explore());
+    return;
+  }
+
+  const mfStatusMatch = /^\/api\/memory-fragments\/([\w-]+)\/status$/.exec(pathname);
+  if (mfStatusMatch && method === 'POST') {
+    const body = await readJson<{ status?: unknown }>(req, 16 * 1024);
+    const status = body.status;
+    if (typeof status !== 'string' || !['new','reviewed','saved','dismissed'].includes(status)) {
+      throw new HttpError(400, 'Estado no válido.');
+    }
+    await memoryFragmentsRepo(db().client).setStatus(mfStatusMatch[1]!, status as never);
+    sendOk(res, { done: true });
     return;
   }
 

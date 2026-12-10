@@ -7,6 +7,7 @@ import { useI18n } from '@/i18n';
 import { AppShell } from '@/components/layout/AppShell';
 import { UiProvider } from '@/features/ui/UiContext';
 import { CompanionProvider } from '@/features/companion/CompanionContext';
+import { EagleVisionProvider } from '@/features/eagleVision/EagleVisionContext';
 import { CompanionDock } from '@/features/companion/CompanionDock';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/card';
@@ -16,8 +17,10 @@ import { NoteEditorPage } from '@/pages/NoteEditorPage';
 import { VaultPage } from '@/pages/VaultPage';
 import { ProjectsPage } from '@/pages/ProjectsPage';
 import { ProjectDetailPage } from '@/pages/ProjectDetailPage';
+import { ProjectUniversePage } from '@/pages/ProjectUniversePage';
 import { GraphPage } from '@/pages/GraphPage';
 import { UniversePage } from '@/pages/UniversePage';
+import { MemoryFragmentsPage } from '@/pages/MemoryFragmentsPage';
 import { ResourcesPage } from '@/pages/ResourcesPage';
 import { AiPage } from '@/pages/AiPage';
 import { TemplatesPage } from '@/pages/TemplatesPage';
@@ -81,6 +84,7 @@ export default function App() {
   return (
     <BootGate>
       <UiProvider>
+        <EagleVisionProvider>
         <CompanionProvider>
           <Routes>
           <Route element={<AppShell />}>
@@ -90,7 +94,9 @@ export default function App() {
             <Route path="/vault" element={<VaultPage />} />
             <Route path="/projects" element={<ProjectsPage />} />
             <Route path="/projects/:id" element={<ProjectDetailPage />} />
+            <Route path="/projects/:id/universe" element={<ProjectUniversePage />} />
             <Route path="/universe" element={<UniversePage />} />
+            <Route path="/memory" element={<MemoryFragmentsPage />} />
             <Route path="/graph" element={<GraphPage />} />
             <Route path="/resources" element={<ResourcesPage />} />
             <Route path="/ai" element={<AiPage />} />
@@ -113,6 +119,7 @@ export default function App() {
           }}
           />
         </CompanionProvider>
+        </EagleVisionProvider>
       </UiProvider>
     </BootGate>
   );

@@ -147,6 +147,9 @@ export function ProjectDetailPage() {
             ))}
           </SelectContent>
         </Select>
+        <Button variant="secondary" size="sm" onClick={() => navigate(`/projects/${data.id}/universe`)}>
+          Universo del proyecto
+        </Button>
         <Button variant="secondary" size="sm" onClick={() => setEditOpen(true)}>
           Editar detalles
         </Button>

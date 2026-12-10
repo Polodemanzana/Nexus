@@ -128,6 +128,20 @@ export function SettingsPage() {
                   ))}
                 </div>
               </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] pt-2.5">
+                <div>
+                  <p className="text-[12px] font-medium">Atajo de Eagle Vision</p>
+                  <p className="text-[11px] text-[var(--foreground-muted)]">Combinación de teclas para activar la visión de águila (ej. mod+shift+e).</p>
+                </div>
+                <input
+                  type="text"
+                  value={preferences.eagleVisionShortcut}
+                  onChange={(event) => update({ eagleVisionShortcut: event.target.value })}
+                  className="h-8 w-40 rounded-md border border-[var(--border)] bg-[var(--surface-2)] px-2 text-[11.5px] text-[var(--foreground)]"
+                  aria-label="Atajo de Eagle Vision"
+                />
+              </div>
             </CardContent>
           </Card>
 

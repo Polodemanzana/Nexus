@@ -7,7 +7,7 @@ const buttonVariants = cva(
   [
     'inline-flex select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-[7px] text-[12.5px] font-medium',
     'transition-[background-color,border-color,color,box-shadow,transform] duration-150',
-    'active:translate-y-px',
+    'active:translate-y-px active:scale-[0.98]',
     'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)]',
     'disabled:pointer-events-none disabled:opacity-45',
     '[&_svg]:size-4 [&_svg]:shrink-0',

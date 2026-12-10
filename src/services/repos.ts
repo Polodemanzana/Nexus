@@ -12,6 +12,8 @@ import { activityRepo } from '@/data/repos/activity';
 import { dashboardRepo } from '@/data/repos/dashboard';
 import { graphRepo } from '@/data/repos/graph';
 import { universeRepo } from '@/data/repos/universe';
+import { memoryFragmentsRepo } from '@/data/repos/memoryFragments';
+import { projectUniverseRepo } from '@/data/repos/projectUniverse';
 import { aiRepo } from '@/data/repos/ai';
 import { settingsRepo } from '@/data/repos/settings';
 
@@ -35,6 +37,8 @@ function build() {
     dashboard: dashboardRepo(db),
     graph: graphRepo(db),
     universe: universeRepo(db),
+    memoryFragments: memoryFragmentsRepo(db),
+    projectUniverse: projectUniverseRepo(db),
     ai: aiRepo(db),
     settings: settingsRepo(db),
   };
@@ -64,6 +68,8 @@ export const queryKeys = {
   universeConcepts: ['universe-concepts'] as const,
   search: (term: string) => ['search', term] as const,
   animus: ['animus'] as const,
+  memoryFragments: ['memory-fragments'] as const,
+  projectUniverse: (id: string) => ['project-universe', id] as const,
   companionConfig: ['companion-config'] as const,
   companionMessages: ['companion-messages'] as const,
   aiStatus: ['ai-status'] as const,

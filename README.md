@@ -51,6 +51,7 @@ Los contrastes se ajustaron para texto normal y para controles. El tema se cambi
 | Espejo Markdown de cada nota, reconstrucción del índice y comprobación de integridad | funcionando |
 | Aplicación de escritorio Tauri 2 con instalador NSIS | código y workflow listos; el `.exe` se compila en GitHub Actions (ver `docs/DESKTOP.md`) |
 | Animus: sincronización global 0–100 % con datos reales, desglose por categoría, objetivos configurables e hitos | funcionando (ver [`docs/ANIMUS.md`](docs/ANIMUS.md)) |
+| Memory Fragments: descubrimiento y recuperación de conocimiento (ecos, descubrimientos, conexiones, memorias incompletas, proyectos, hitos) | funcionando (ver [`docs/MEMORY_FRAGMENTS.md`](docs/MEMORY_FRAGMENTS.md)) |
 | Compañero NEXUS (Ordis): nombre, carácter, avatar, conversación con citas, modo lectura sin proveedor y confirmación antes de proponer cambios | funcionando (ver [`docs/COMPANION.md`](docs/COMPANION.md)) |
 
 ## Instalar en Windows (aplicación de escritorio)

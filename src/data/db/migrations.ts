@@ -401,4 +401,70 @@ export const migrations: Migration[] = [
       `CREATE INDEX IF NOT EXISTS companion_messages_created_idx ON companion_messages(created_at)`,
     ],
   },
+  {
+    id: 8,
+    name: 'memory_fragments',
+    statements: [
+      `CREATE TABLE IF NOT EXISTS memory_fragments (
+        id TEXT PRIMARY KEY,
+        category TEXT NOT NULL CHECK (category IN ('echo', 'discovery', 'connection', 'incomplete', 'project', 'milestone')),
+        title TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        reason TEXT NOT NULL DEFAULT '',
+        note_ids TEXT NOT NULL DEFAULT '[]',
+        project_ids TEXT NOT NULL DEFAULT '[]',
+        tags TEXT NOT NULL DEFAULT '[]',
+        status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'reviewed', 'saved', 'dismissed')),
+        discovered_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS memory_fragments_status_idx ON memory_fragments(status, discovered_at DESC)`,
+      `CREATE INDEX IF NOT EXISTS memory_fragments_category_idx ON memory_fragments(category)`,
+    ],
+  },
+  {
+    id: 9,
+    name: 'project_universe',
+    statements: [
+      `CREATE TABLE IF NOT EXISTS project_elements (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        category TEXT NOT NULL DEFAULT '',
+        type TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'pending'
+          CHECK (status IN ('implemented', 'pending', 'incomplete', 'blocked')),
+        technologies TEXT NOT NULL DEFAULT '[]',
+        tags TEXT NOT NULL DEFAULT '[]',
+        note_id TEXT REFERENCES notes(id) ON DELETE SET NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS project_elements_project_idx ON project_elements(project_id)`,
+      `CREATE INDEX IF NOT EXISTS project_elements_status_idx ON project_elements(status)`,
+
+      `CREATE TABLE IF NOT EXISTS project_element_relations (
+        source_id TEXT NOT NULL REFERENCES project_elements(id) ON DELETE CASCADE,
+        target_id TEXT NOT NULL REFERENCES project_elements(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL CHECK (kind IN ('executes', 'depends_on', 'hosted_in', 'connects_to', 'protects', 'uses', 'documents', 'part_of')),
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (source_id, target_id)
+      )`,
+      `CREATE INDEX IF NOT EXISTS project_element_relations_target_idx ON project_element_relations(target_id)`,
+
+      `CREATE TABLE IF NOT EXISTS project_goals (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        element_id TEXT REFERENCES project_elements(id) ON DELETE SET NULL,
+        title TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending'
+          CHECK (status IN ('pending', 'in_progress', 'completed', 'blocked')),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS project_goals_project_idx ON project_goals(project_id)`,
+      `CREATE INDEX IF NOT EXISTS project_goals_element_idx ON project_goals(element_id)`,
+    ],
+  },
 ];

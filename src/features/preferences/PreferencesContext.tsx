@@ -6,6 +6,7 @@ export interface Preferences {
   editorMode: 'edit' | 'split' | 'preview';
   sidebarCollapsed: boolean;
   notesSort: 'updated' | 'created' | 'title' | 'words';
+  eagleVisionShortcut: string;
   dashboard: {
     showRecentNotes: boolean;
     showActivity: boolean;
@@ -22,6 +23,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   editorMode: 'split',
   sidebarCollapsed: false,
   notesSort: 'updated',
+  eagleVisionShortcut: 'mod+shift+e',
   dashboard: {
     showRecentNotes: true,
     showActivity: true,
@@ -43,6 +45,7 @@ function read(): Preferences {
       ...DEFAULT_PREFERENCES,
       ...parsed,
       dashboard: { ...DEFAULT_PREFERENCES.dashboard, ...(parsed.dashboard ?? {}) },
+      eagleVisionShortcut: parsed.eagleVisionShortcut ?? DEFAULT_PREFERENCES.eagleVisionShortcut,
     };
   } catch {
     return DEFAULT_PREFERENCES;

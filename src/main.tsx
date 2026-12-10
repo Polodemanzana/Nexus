@@ -71,7 +71,7 @@ ReactDOM.createRoot(container).render(
       <QueryClientProvider client={queryClient}>
         <PreferencesProvider>
           <TooltipProvider>
-            <HashRouter>
+            <HashRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
               <App />
             </HashRouter>
           </TooltipProvider>

@@ -82,3 +82,16 @@ and `folders` (insert/update/delete). The UI never needs to call an indexer for 
 Every note is also written to `data/notes/<id>.md` with YAML front matter (id, title, folder,
 tags, status, timestamps). `data/exports/<timestamp>/` contains `notes/*.md`, `library.json`
 (all tables) and `files/`, so the library stays readable without NEXUS.
+
+## Migración 8 — Memory Fragments
+
+Tabla `memory_fragments`:
+
+- id (TEXT, PK)
+- category (echo|discovery|connection|incomplete|project|milestone)
+- title, description, reason
+- note_ids, project_ids, tags (JSON, referencias; no duplica contenido)
+- status (new|reviewed|saved|dismissed)
+- discovered_at, updated_at
+
+Índices: `memory_fragments(status, discovered_at DESC)`, `memory_fragments(category)`.

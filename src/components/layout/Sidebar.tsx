@@ -1,6 +1,7 @@
 import { NavLink, useLocation } from 'react-router-dom';
 import {
   Bot,
+  Brain,
   Boxes,
   ChevronsLeft,
   ChevronsRight,
@@ -37,6 +38,7 @@ const SECTIONS: { label: string; items: Item[] }[] = [
     items: [
       { to: '/universe', label: 'Universo', icon: Orbit },
       { to: '/graph', label: 'Grafo', icon: Network },
+      { to: '/memory', label: 'Memory Fragments', icon: Brain },
       { to: '/ai', label: 'NEXUS IA', icon: Bot },
     ],
   },

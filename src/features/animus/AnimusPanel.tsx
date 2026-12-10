@@ -35,7 +35,7 @@ export function AnimusPanel() {
             <button
               type="button"
               onClick={() => void animus.refetch()}
-              className="grid size-6 place-items-center rounded-[5px] text-[var(--foreground-subtle)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--foreground)]"
+              className={cn('grid size-6 place-items-center rounded-[5px] text-[var(--foreground-subtle)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--foreground)]', animus.isFetching && 'animus-sync-pulse')}
               aria-label="Recalcular la sincronización"
             >
               {animus.isFetching ? <Spinner className="size-3" /> : <RefreshCw className="size-3" />}
@@ -50,7 +50,7 @@ export function AnimusPanel() {
             <>
               <div className="mt-2.5 flex items-end justify-between gap-3">
                 <div className="flex items-end gap-2">
-                  <span className="display text-[38px] leading-none tabular-nums text-[var(--foreground)]">
+                  <span key={`p-${percent}`} className="animus-percent display text-[38px] leading-none tabular-nums text-[var(--foreground)]">
                     {snapshot ? percent : '—'}
                     <span className="ml-0.5 text-[17px] text-[var(--foreground-subtle)]">%</span>
                   </span>
@@ -77,7 +77,7 @@ export function AnimusPanel() {
 
               <MilestoneRail snapshot={snapshot} />
 
-              <ul className="mt-2.5 grid gap-1.5 sm:grid-cols-2">
+              <ul className="motion-stagger mt-2.5 grid gap-1.5 sm:grid-cols-2">
                 {snapshot
                   ? snapshot.categories.map((category) => <CategoryRow key={category.id} category={category} />)
                   : Array.from({ length: 5 }).map((_, index) => <Skeleton key={index} className="h-[26px]" />)}
@@ -165,7 +165,7 @@ function CategoryRow({ category }: { category: AnimusCategory }) {
   const percent = Math.round(category.progress * 100);
   return (
     <li
-      className="flex items-center gap-2"
+      className="animus-category-row flex items-center gap-2"
       title={`${category.description}\n${category.actions.join('\n')}`}
     >
       <span className="w-[74px] shrink-0 truncate text-[10.5px] text-[var(--foreground-muted)]">{category.label}</span>
