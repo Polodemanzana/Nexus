@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { assertSafeParams, assertSafeStatement, SqlRejected } from '../server/sqlGuard';
 import { safeJoin, sanitizeFilename, extensionOf } from '../server/paths';
+import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
 
 describe('sql guard', () => {
   it('accepts the data statements the app uses', () => {
@@ -43,7 +45,7 @@ describe('sql guard', () => {
 });
 
 describe('file paths', () => {
-  const root = path.resolve('/tmp/nexus-test-root');
+  const root = path.join(os.tmpdir(), 'nexus-test-root');
 
   it('keeps joined paths inside the root', () => {
     expect(safeJoin(root, 'file.txt')).toBe(path.join(root, 'file.txt'));
@@ -64,12 +66,15 @@ describe('file paths', () => {
     expect(extensionOf('a.tar.gz')).toBe('.gz');
   });
 
-  it('never writes outside the directory it was given', () => {
-    const dir = fs.mkdtempSync(path.join(root + '-'));
-    const target = safeJoin(dir, sanitizeFilename('../../x.txt'));
-    fs.writeFileSync(target, 'ok');
-    expect(fs.existsSync(target)).toBe(true);
-    expect(fs.existsSync(path.join(dir, '..', 'x.txt'))).toBe(false);
-    fs.rmSync(dir, { recursive: true, force: true });
+  it('never writes outside the directory it was given', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'nexus-test-root-'));
+    try {
+      const target = safeJoin(dir, sanitizeFilename('../../x.txt'));
+      fs.writeFileSync(target, 'ok');
+      expect(fs.existsSync(target)).toBe(true);
+      expect(fs.existsSync(path.join(dir, '..', 'x.txt'))).toBe(false);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });
