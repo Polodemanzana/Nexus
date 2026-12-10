@@ -258,6 +258,7 @@ pub fn run() {
                         .inner_size(760.0, 560.0)
                         .min_inner_size(520.0, 400.0)
                         .center()
+                        .devtools(true)
                         .initialization_script(&script)
                         .build()?;
                 }
@@ -273,6 +274,9 @@ pub fn run() {
                         .center()
                         .resizable(true)
                         .maximizable(true)
+                        // F12 in the installed app: a failing window can be read
+                        // instead of showing one flat colour.
+                        .devtools(true)
                         .initialization_script(&script)
                         .build()?;
                 }

@@ -82,15 +82,8 @@ export function DashboardPage() {
     );
   };
 
-  if (dashboard.isError) {
-    return (
-      <div className="page">
-        <ErrorState error={dashboard.error} onRetry={() => void dashboard.refetch()} />
-      </div>
-    );
-  }
-
-  const data = dashboard.data;
+  // Todos los hooks van antes de cualquier return: si el orden cambia entre
+  // renders, React desmonta la interfaz entera y la ventana queda vacía.
   const today = React.useMemo(
     () =>
       new Date().toLocaleDateString('es-ES', {
@@ -100,6 +93,16 @@ export function DashboardPage() {
       }),
     [],
   );
+
+  if (dashboard.isError) {
+    return (
+      <div className="page">
+        <ErrorState error={dashboard.error} onRetry={() => void dashboard.refetch()} />
+      </div>
+    );
+  }
+
+  const data = dashboard.data;
 
   return (
     <div className="page page-wide">
