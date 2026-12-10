@@ -1,0 +1,32 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "NEXUS",
+  "version": "1.0.0",
+  "identifier": "com.nexus.knowledge",
+  "build": {
+    "beforeDevCommand": "npm run build",
+    "beforeBuildCommand": "npm run build"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' http://127.0.0.1:*; object-src 'none'",
+      "dangerousRemoteDomainIpcAccess": [
+        {
+          "domain": "127.0.0.1",
+          "windows": ["main"],
+          "plugins": ["global-shortcut"]
+        }
+      ]
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": ["icons/icon.png"],
+    "resources": ["../server-dist/**/*"],
+    "shortDescription": "Personal Knowledge Operating System",
+    "longDescription": "NEXUS is a local-first personal knowledge system: notes, technical vault, projects, resources, a knowledge graph and a RAG assistant over your own documents."
+  }
+}
