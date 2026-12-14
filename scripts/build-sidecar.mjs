@@ -126,7 +126,11 @@ function inject(baseExe, output, blob) {
     throw new Error('Falta postject. Ejecuta "npm install" antes de compilar el servicio.');
   }
 
-  // A signed PE file can refuse the injected blob: drop the signature first.
+  fs.copyFileSync(baseExe, output);
+
+  // A signed PE file can refuse the injected blob, so the signature of the
+  // copy is dropped first (the original runtime is never modified). signtool
+  // ships with the Windows SDK; without it the injection still runs.
   if (process.platform === 'win32') {
     try {
       execFileSync('signtool', ['remove', '/s', output], { stdio: 'ignore' });
@@ -135,7 +139,6 @@ function inject(baseExe, output, blob) {
     }
   }
 
-  fs.copyFileSync(baseExe, output);
   run(process.execPath, [postject, output, 'NODE_SEA_BLOB', blob, '--sentinel-fuse', SENTINEL]);
   if (process.platform !== 'win32') fs.chmodSync(output, 0o755);
 }

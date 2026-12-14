@@ -127,8 +127,11 @@ npm run desktop:build      # Tauri 2 + NSIS
 
 Salidas:
 
-- `src-tauri\target\x86_64-pc-windows-msvc\release\NEXUS.exe`
-- `src-tauri\target\x86_64-pc-windows-msvc\release\bundle\nsis\NEXUS-Wooden-Library-Setup-1.0.0.exe`
+- `src-tauri\target\x86_64-pc-windows-msvc\release\` — ejecutable de la ventana
+  (el binario de Cargo) y `nexus-server.exe` (el sidecar copiado por Tauri).
+- `src-tauri\target\x86_64-pc-windows-msvc\release\bundle\nsis\NEXUS_1.0.0_x64-setup.exe`
+  — instalador NSIS con el nombre que le da Tauri. El workflow lo publica como
+  `NEXUS-Wooden-Library-Setup-1.0.0.exe`, con su archivo `.sha256`.
 - `src-tauri\binaries\nexus-server-x86_64-pc-windows-msvc.exe` (sidecar)
 
 ### Con GitHub Actions
@@ -136,10 +139,13 @@ Salidas:
 `.github/workflows/windows-installer.yml` hace todo en `windows-latest`:
 
 1. Instala Node 24 y Rust (MSVC).
-2. `npm ci`, `tsc --noEmit` y `npm test`.
-3. Compila la interfaz y el servicio local.
-4. Arranca el servicio en Windows y comprueba `/api/health` y `nexus.db`.
-5. `tauri build` y publica el `.exe` como artifact.
+2. `npm ci`, `tsc --noEmit` y la suite completa de Vitest.
+3. Comprueba que `package.json`, `tauri.conf.json` y `Cargo.toml` tienen la misma versión.
+4. Compila la interfaz y el servicio local (una copia fuera del repositorio).
+5. Arranca el servicio en Windows desde esa copia: `/api/health`, `PRAGMA integrity_check`,
+   claves foráneas, escritura de un aviso y persistencia tras reiniciar (`nexus.db`).
+6. `tauri build`, comprueba que el sidecar viaja dentro del instalador (`7z l`) y
+   publica el `.exe` con su SHA-256 como artifact.
 
 Se lanza a mano (**Actions → Instalador Windows → Run workflow**), con etiquetas
 `v*` o con un pull request que toque el código. No usa credenciales.

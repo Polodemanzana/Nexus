@@ -152,7 +152,8 @@ fn start_service(app: &AppHandle, port: u16, data: &Path) -> Result<Child, Strin
     let stdout = log_file(data);
     let stderr = log_file(data);
 
-    Command::new(&sidecar)
+    let mut command = Command::new(&sidecar);
+    command
         .env("PORT", port.to_string())
         .env("NEXUS_HOST", "127.0.0.1")
         .env("NEXUS_DATA_DIR", data)
@@ -161,7 +162,18 @@ fn start_service(app: &AppHandle, port: u16, data: &Path) -> Result<Child, Strin
         .env("NODE_ENV", "production")
         .stdin(Stdio::piped())
         .stdout(stdout)
-        .stderr(stderr)
+        .stderr(stderr);
+
+    // The sidecar is a console executable (Node SEA). Without this flag,
+    // Windows opens a black console window next to the NEXUS window.
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+
+    command
         .spawn()
         .map_err(|error| format!("No se pudo iniciar {}: {error}", sidecar.display()))
 }

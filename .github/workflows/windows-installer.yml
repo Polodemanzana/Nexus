@@ -1,8 +1,8 @@
 name: Instalador Windows
 
-# Builds the native NEXUS installer on a real Windows machine.
-# Freebuff and the repository need no credentials for this workflow: it only
-# reads the source and uploads the .exe as a workflow artifact.
+# Compila el instalador nativo de NEXUS en un Windows real (windows-latest).
+# El flujo solo lee el código y publica el .exe como artifact: no necesita
+# credenciales, no toca la base de datos personal y no sube datos locales.
 
 on:
   workflow_dispatch:
@@ -15,7 +15,10 @@ on:
       - 'server/**'
       - 'src-tauri/**'
       - 'scripts/build-sidecar.mjs'
+      - 'tests/**'
+      - 'vitest.config.ts'
       - 'package.json'
+      - 'package-lock.json'
       - '.github/workflows/windows-installer.yml'
 
 permissions:
@@ -33,7 +36,7 @@ jobs:
 
     steps:
       - name: Descargar el código
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Instalar Node.js 24
         uses: actions/setup-node@v7
@@ -51,8 +54,8 @@ jobs:
         with:
           workspaces: src-tauri
 
-      # windows-latest ya trae WebView2 (Evergreen Runtime) y NSIS se descarga
-      # solo la primera vez que Tauri empaqueta.
+      # windows-latest ya trae WebView2 (Evergreen Runtime). NSIS lo descarga
+      # Tauri la primera vez que empaqueta.
 
       - name: Instalar dependencias
         run: npm ci
@@ -60,69 +63,226 @@ jobs:
       - name: Comprobar TypeScript
         run: npx tsc --noEmit
 
-      - name: Ejecutar las pruebas
+      - name: Ejecutar la suite completa
         run: npm test
 
-      - name: Compilar interfaz y servicio local
-        run: npm run desktop:prepare
-
-      - name: Comprobar el servicio (SQLite dentro del ejecutable)
+      - name: Comprobar la versión del producto
+        id: version
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
+          $pkg = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $tauri = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          $cargo = (Select-String -Path src-tauri/Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          if ("$pkg" -ne "$tauri" -or "$pkg" -ne "$cargo") {
+            throw "Versiones incoherentes: package.json=$pkg tauri.conf.json=$tauri Cargo.toml=$cargo"
+          }
+          $out = Join-Path $env:RUNNER_TEMP 'NEXUS-installer'
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          "version=$pkg" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          # Barras normales: el glob de upload-artifact no interpreta `\`.
+          "out=$($out.Replace('\', '/'))" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          Write-Host "Producto NEXUS $pkg — instalador NEXUS-Wooden-Library-Setup-$pkg.exe"
+
+      - name: Compilar la interfaz
+        run: npm run build
+
+      - name: Compilar el servicio local (sidecar)
+        run: node scripts/build-sidecar.mjs
+
+      - name: Comprobar salud, SQLite y persistencia
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
           $sidecar = 'src-tauri/binaries/nexus-server-x86_64-pc-windows-msvc.exe'
           if (-not (Test-Path $sidecar)) { throw "No se generó $sidecar" }
           Write-Host "Servicio: $((Get-Item $sidecar).Length) bytes"
 
-          $data = Join-Path $env:RUNNER_TEMP 'nexus-ci-data'
+          # Se ejecuta una copia fuera del repositorio: el ejecutable no puede
+          # depender de archivos del proyecto ni de Node.js instalado.
+          $work = Join-Path $env:RUNNER_TEMP 'nexus-ci'
+          Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path $work | Out-Null
+          $exe = Join-Path $work 'nexus-server.exe'
+          Copy-Item $sidecar $exe
+          $data = Join-Path $work 'data'
+          $marker = 'ci-' + [guid]::NewGuid().ToString('N')
+          $log1 = Join-Path $env:RUNNER_TEMP 'nexus-ci-1.log'
+          $log2 = Join-Path $env:RUNNER_TEMP 'nexus-ci-2.log'
           $port = 39321
-          $log = Join-Path $env:RUNNER_TEMP 'nexus-ci.log'
+
           $env:PORT = "$port"
           $env:NEXUS_HOST = '127.0.0.1'
-          $env:NEXUS_DESKTOP = '1'
           $env:NEXUS_DATA_DIR = $data
-          $proc = Start-Process -FilePath $sidecar -PassThru -NoNewWindow `
-            -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+          $env:NEXUS_SEED_DEMO = '0'
+          # Sin NEXUS_DESKTOP: con esa bandera el servicio se apaga cuando se
+          # cierra su entrada estándar, y un proceso lanzado por el runner puede
+          # no tenerla abierta. Esa ruta (CORS, stdin) la cubre
+          # tests/desktop.test.ts; el shell de Tauri mantiene la tubería abierta.
+          Remove-Item Env:NEXUS_DESKTOP -ErrorAction SilentlyContinue
 
-          $ok = $false
-          for ($i = 0; $i -lt 60; $i++) {
-            Start-Sleep -Milliseconds 500
+          function Start-Nexus([string]$logFile) {
+            Start-Process -FilePath $exe -WorkingDirectory $work -PassThru -NoNewWindow `
+              -RedirectStandardOutput $logFile -RedirectStandardError "$logFile.err"
+          }
+
+          function Wait-Nexus([string]$logFile) {
+            $last = 'sin respuesta'
+            for ($i = 0; $i -lt 120; $i++) {
+              Start-Sleep -Milliseconds 500
+              try {
+                $response = Invoke-WebRequest -Uri "http://127.0.0.1:$port/api/health" -UseBasicParsing -TimeoutSec 2
+                if ($response.StatusCode -eq 200 -and $response.Content -match '"ok":true') { return }
+                $last = "HTTP $($response.StatusCode): $($response.Content)"
+              } catch { $last = $_.Exception.Message }
+            }
+            # Diagnóstico: qué dijo el proceso y si el puerto quedó abierto.
+            Get-Content $logFile, "$logFile.err" -ErrorAction SilentlyContinue | Write-Host
+            $client = New-Object System.Net.Sockets.TcpClient
+            $open = $false
             try {
-              $response = Invoke-WebRequest -Uri "http://127.0.0.1:$port/api/health" -UseBasicParsing -TimeoutSec 2
-              if ($response.StatusCode -eq 200 -and $response.Content -match '"ok":true') { $ok = $true; break }
+              $client.Connect('127.0.0.1', $port)
+              $open = $true
+              $client.Close()
             } catch { }
+            Write-Host "Puerto $port abierto: $open"
+            throw "El servicio local no respondió en Windows. Último error: $last"
           }
 
-          # Cierre limpio: el shell mata el proceso; aquí se simula igual.
-          Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+          # 1. Primera ejecución: crea SQLite, comprueba integridad y guarda un aviso.
+          $first = Start-Nexus $log1
+          try {
+            Wait-Nexus $log1
 
-          if (-not $ok) {
-            Get-Content $log, "$log.err" -ErrorAction SilentlyContinue | Write-Host
-            throw 'El servicio local no respondió en Windows.'
+            $report = (Invoke-WebRequest -Uri "http://127.0.0.1:$port/api/maintenance/report" -UseBasicParsing).Content
+            if ($report -notmatch '"integrity":"ok"') { throw "SQLite no pasó PRAGMA integrity_check: $report" }
+            if ($report -notmatch '"foreignKeyErrors":0') { throw "Hay claves foráneas rotas: $report" }
+
+            $headers = @{ 'x-nexus-client' = 'web' }
+            $body = @{ content = $marker; kind = 'system' } | ConvertTo-Json -Compress
+            $created = (Invoke-WebRequest -Method Post -Uri "http://127.0.0.1:$port/api/companion/notice" `
+              -Headers $headers -ContentType 'application/json' -Body $body -UseBasicParsing).Content
+            if ($created -notmatch '"ok":true') { throw "No se pudo escribir en SQLite: $created" }
+          } finally {
+            Stop-Process -Id $first.Id -Force -ErrorAction SilentlyContinue
           }
+
           if (-not (Test-Path (Join-Path $data 'nexus.db'))) { throw 'SQLite no creó nexus.db.' }
-          Write-Host 'Servicio OK: /api/health responde y nexus.db existe.'
+          $dbSize = (Get-Item (Join-Path $data 'nexus.db')).Length
+          if ($dbSize -le 0) { throw 'nexus.db está vacío.' }
+
+          # El puerto tiene que quedar libre antes de la segunda ejecución.
+          for ($i = 0; $i -lt 40; $i++) {
+            $probe = New-Object System.Net.Sockets.TcpClient
+            try {
+              $probe.Connect('127.0.0.1', $port)
+              $probe.Close()
+            } catch {
+              break
+            }
+            Start-Sleep -Milliseconds 500
+          }
+
+          # 2. Segunda ejecución sobre la misma carpeta: el dato tiene que seguir.
+          $second = Start-Nexus $log2
+          try {
+            Wait-Nexus $log2
+            $messages = (Invoke-WebRequest -Uri "http://127.0.0.1:$port/api/companion/messages?limit=200" -UseBasicParsing).Content
+            if ($messages -notlike "*$marker*") { throw 'La base de datos no conservó los datos tras reiniciar.' }
+            $meta = (Invoke-WebRequest -Uri "http://127.0.0.1:$port/api/meta" -UseBasicParsing).Content
+            if ($meta -notmatch '"schemaVersion":[1-9]') { throw "El esquema no se migró: $meta" }
+          } finally {
+            Stop-Process -Id $second.Id -Force -ErrorAction SilentlyContinue
+          }
+
+          Write-Host "Servicio OK: salud, SQLite ($dbSize bytes), integridad y persistencia tras reiniciar."
+
+          Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
 
       - name: Compilar el instalador (Tauri + NSIS)
         run: npx tauri build --target x86_64-pc-windows-msvc
 
-      - name: Publicar el instalador
-        uses: actions/upload-artifact@v4
-        with:
-          name: NEXUS-Wooden-Library-Setup-1.0.0
-          path: src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Resumen
+      - name: Comprobar el empaquetado del sidecar
         shell: pwsh
         run: |
-          $installer = Get-ChildItem 'src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe' | Select-Object -First 1
-          $hash = (Get-FileHash $installer.FullName -Algorithm SHA256).Hash.ToLower()
+          $ErrorActionPreference = 'Stop'
+          $release = 'src-tauri/target/x86_64-pc-windows-msvc/release'
+          $built = 'src-tauri/binaries/nexus-server-x86_64-pc-windows-msvc.exe'
+
+          # El nombre del ejecutable principal depende del producto: se busca por
+          # descarte, sin fijar mayúsculas ni minúsculas.
+          $app = Get-ChildItem "$release/*.exe" -File |
+            Where-Object { $_.Name -ne 'nexus-server.exe' } |
+            Sort-Object Length -Descending |
+            Select-Object -First 1
+          if (-not $app) { throw "No hay ejecutable de la aplicación en $release." }
+          Write-Host "Aplicación: $($app.Name) ($([math]::Round($app.Length / 1MB, 1)) MB)"
+
+          $bundled = Join-Path $release 'nexus-server.exe'
+          if (Test-Path $bundled) {
+            if ((Get-Item $bundled).Length -ne (Get-Item $built).Length) {
+              throw 'El sidecar junto a la aplicación no coincide con el compilado.'
+            }
+            Write-Host "Sidecar junto a la aplicación: $((Get-Item $bundled).Length) bytes"
+          } else {
+            Write-Host 'aviso: no hay copia del sidecar fuera del instalador; se comprueba dentro del .exe.'
+          }
+
+          $installer = Get-ChildItem "$release/bundle/nsis/*.exe" -File -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+          if (-not $installer) { throw 'NSIS no generó ningún instalador.' }
+          Write-Host "Instalador: $($installer.Name) ($([math]::Round($installer.Length / 1MB, 1)) MB)"
+
+          # Prueba directa: el servicio tiene que estar dentro del instalador.
+          $sevenZip = Get-Command 7z -ErrorAction SilentlyContinue
+          if (-not $sevenZip) {
+            Write-Host 'aviso: 7-Zip no está disponible; no se pudo listar el contenido del instalador.'
+            return
+          }
+          $listing = (& $sevenZip.Source l $installer.FullName | Out-String)
+          if ($listing -notmatch 'nexus-server\.exe') {
+            throw 'El instalador NSIS no contiene nexus-server.exe.'
+          }
+          Write-Host 'OK: el instalador contiene nexus-server.exe.'
+
+      - name: Renombrar el instalador y calcular SHA-256
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = '${{ steps.version.outputs.version }}'
+          $name = "NEXUS-Wooden-Library-Setup-$version.exe"
+          $source = Get-ChildItem 'src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe' | Select-Object -First 1
+          if (-not $source) { throw 'No hay instalador que renombrar.' }
+          $out = Join-Path '${{ steps.version.outputs.out }}' $name
+          Copy-Item $source.FullName $out -Force
+          $hash = (Get-FileHash $out -Algorithm SHA256).Hash.ToLower()
+          "$hash  $name" | Out-File -FilePath "$out.sha256" -Encoding ascii
+          $size = [math]::Round((Get-Item $out).Length / 1MB, 1)
           @"
           ### Instalador generado
 
-          - Archivo: ``$($installer.Name)``
-          - Tamaño: $([math]::Round($installer.Length / 1MB, 1)) MB
+          - Archivo: ``$name``
+          - Tamaño: $size MB
           - SHA-256: ``$hash``
+          - Verificación: ``certutil -hashfile $name SHA256``
           - Descárgalo en **Artifacts** de esta ejecución.
           "@ | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+
+      - name: Publicar el instalador
+        uses: actions/upload-artifact@v7
+        with:
+          name: NEXUS-Wooden-Library-Setup-${{ steps.version.outputs.version }}
+          path: ${{ steps.version.outputs.out }}/*
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Guardar los registros si algo falla
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: nexus-windows-logs-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/*.log
+            ${{ runner.temp }}/*.log.err
+          if-no-files-found: ignore
+          retention-days: 7
