@@ -113,6 +113,7 @@ jobs:
 
           $env:PORT = "$port"
           $env:NEXUS_HOST = '127.0.0.1'
+          $env:NEXUS_AUTO_PORT = '0'
           $env:NEXUS_DATA_DIR = $data
           $env:NEXUS_SEED_DEMO = '0'
           # Sin NEXUS_DESKTOP: con esa bandera el servicio se apaga cuando se
@@ -121,20 +122,50 @@ jobs:
           # tests/desktop.test.ts; el shell de Tauri mantiene la tubería abierta.
           Remove-Item Env:NEXUS_DESKTOP -ErrorAction SilentlyContinue
 
+          # HttpClient sin proxy: Invoke-WebRequest consulta el proxy del sistema y
+          # en un runner puede tardar segundos en cada intento contra 127.0.0.1.
+          try { Add-Type -AssemblyName System.Net.Http -ErrorAction Stop } catch { }
+          $httpHandler = [System.Net.Http.HttpClientHandler]::new()
+          $httpHandler.UseProxy = $false
+          $http = [System.Net.Http.HttpClient]::new($httpHandler)
+          $http.Timeout = [TimeSpan]::FromSeconds(5)
+
+          function Invoke-Nexus([string]$path, [string]$method = 'GET', [string]$json = '') {
+            $uri = "http://127.0.0.1:$port$path"
+            if ($method -eq 'GET') {
+              $response = $http.GetAsync($uri).GetAwaiter().GetResult()
+            } else {
+              $content = [System.Net.Http.StringContent]::new($json, [System.Text.Encoding]::UTF8, 'application/json')
+              $content.Headers.Add('x-nexus-client', 'web')
+              $response = $http.PostAsync($uri, $content).GetAwaiter().GetResult()
+            }
+            [pscustomobject]@{
+              Status = [int]$response.StatusCode
+              Body = $response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+            }
+          }
+
           function Start-Nexus([string]$logFile) {
             Start-Process -FilePath $exe -WorkingDirectory $work -PassThru -NoNewWindow `
               -RedirectStandardOutput $logFile -RedirectStandardError "$logFile.err"
           }
 
+          # Espera hasta 60 s (120 intentos cada 500 ms), el doble de lo que
+          # tarda el arranque en frío de un runner con antivirus.
           function Wait-Nexus([string]$logFile) {
             $last = 'sin respuesta'
             for ($i = 0; $i -lt 120; $i++) {
               Start-Sleep -Milliseconds 500
               try {
-                $response = Invoke-WebRequest -Uri "http://127.0.0.1:$port/api/health" -UseBasicParsing -TimeoutSec 2
-                if ($response.StatusCode -eq 200 -and $response.Content -match '"ok":true') { return }
-                $last = "HTTP $($response.StatusCode): $($response.Content)"
-              } catch { $last = $_.Exception.Message }
+                $health = Invoke-Nexus '/api/health'
+                if ($health.Status -eq 200 -and $health.Body -match '"ok":true') { return }
+                $last = "HTTP $($health.Status): $($health.Body)"
+              } catch {
+                $inner = $_.Exception
+                while ($inner.InnerException) { $inner = $inner.InnerException }
+                $last = $inner.Message
+              }
+              if ($i -eq 0) { Write-Host "primer intento: $last" }
             }
             # Diagnóstico: qué dijo el proceso y si el puerto quedó abierto.
             Get-Content $logFile, "$logFile.err" -ErrorAction SilentlyContinue | Write-Host
@@ -154,14 +185,12 @@ jobs:
           try {
             Wait-Nexus $log1
 
-            $report = (Invoke-WebRequest -Uri "http://127.0.0.1:$port/api/maintenance/report" -UseBasicParsing).Content
+            $report = (Invoke-Nexus '/api/maintenance/report').Body
             if ($report -notmatch '"integrity":"ok"') { throw "SQLite no pasó PRAGMA integrity_check: $report" }
             if ($report -notmatch '"foreignKeyErrors":0') { throw "Hay claves foráneas rotas: $report" }
 
-            $headers = @{ 'x-nexus-client' = 'web' }
             $body = @{ content = $marker; kind = 'system' } | ConvertTo-Json -Compress
-            $created = (Invoke-WebRequest -Method Post -Uri "http://127.0.0.1:$port/api/companion/notice" `
-              -Headers $headers -ContentType 'application/json' -Body $body -UseBasicParsing).Content
+            $created = (Invoke-Nexus '/api/companion/notice' 'POST' $body).Body
             if ($created -notmatch '"ok":true') { throw "No se pudo escribir en SQLite: $created" }
           } finally {
             Stop-Process -Id $first.Id -Force -ErrorAction SilentlyContinue
@@ -187,9 +216,9 @@ jobs:
           $second = Start-Nexus $log2
           try {
             Wait-Nexus $log2
-            $messages = (Invoke-WebRequest -Uri "http://127.0.0.1:$port/api/companion/messages?limit=200" -UseBasicParsing).Content
+            $messages = (Invoke-Nexus '/api/companion/messages?limit=200').Body
             if ($messages -notlike "*$marker*") { throw 'La base de datos no conservó los datos tras reiniciar.' }
-            $meta = (Invoke-WebRequest -Uri "http://127.0.0.1:$port/api/meta" -UseBasicParsing).Content
+            $meta = (Invoke-Nexus '/api/meta').Body
             if ($meta -notmatch '"schemaVersion":[1-9]') { throw "El esquema no se migró: $meta" }
           } finally {
             Stop-Process -Id $second.Id -Force -ErrorAction SilentlyContinue
