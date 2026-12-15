@@ -311,7 +311,8 @@ export async function exportLibrary(dbHandle: DatabaseHandle): Promise<ExportRes
 
   const tables = ['folders', 'notes', 'tags', 'note_tags', 'note_links', 'projects', 'project_notes',
     'resources', 'resource_notes', 'resource_tags', 'snippets', 'snippet_tags', 'note_snippets',
-    'attachments', 'templates', 'settings'];
+    'attachments', 'templates', 'settings', 'memory_sequences', 'memory_sequence_projects',
+    'memory_sequence_elements', 'memory_events', 'memory_milestones', 'animus_sync_runs'];
   const dump: Record<string, unknown[]> = {};
   for (const table of tables) {
     dump[table] = await dbHandle.client.all(`SELECT * FROM ${table}`);

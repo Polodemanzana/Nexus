@@ -13,6 +13,9 @@ import { dashboardRepo } from '@/data/repos/dashboard';
 import { graphRepo } from '@/data/repos/graph';
 import { universeRepo } from '@/data/repos/universe';
 import { memoryFragmentsRepo } from '@/data/repos/memoryFragments';
+import { memorySequencesRepo } from '@/data/repos/memorySequences';
+import { animusRepo } from '@/data/repos/animus';
+import { infraRepo } from '@/data/repos/infra';
 import { projectUniverseRepo } from '@/data/repos/projectUniverse';
 import { aiRepo } from '@/data/repos/ai';
 import { settingsRepo } from '@/data/repos/settings';
@@ -38,6 +41,9 @@ function build() {
     graph: graphRepo(db),
     universe: universeRepo(db),
     memoryFragments: memoryFragmentsRepo(db),
+    memorySequences: memorySequencesRepo(db),
+    animus: animusRepo(db),
+    infra: infraRepo(db),
     projectUniverse: projectUniverseRepo(db),
     ai: aiRepo(db),
     settings: settingsRepo(db),
@@ -69,6 +75,15 @@ export const queryKeys = {
   search: (term: string) => ['search', term] as const,
   animus: ['animus'] as const,
   memoryFragments: ['memory-fragments'] as const,
+  memorySequences: ['memory-sequences'] as const,
+  memorySequence: (id: string) => ['memory-sequences', id] as const,
+  animusHistory: ['animus', 'history'] as const,
+  infra: (options?: unknown) => ['infra', options ?? {}] as const,
+  infraOverview: ['infra', 'overview'] as const,
+  infraAsset: (id: string) => ['infra', 'asset', id] as const,
+  infraImports: ['infra', 'imports'] as const,
+  infraImport: (id: string) => ['infra', 'import', id] as const,
+  infraMerges: ['infra', 'merges'] as const,
   projectUniverse: (id: string) => ['project-universe', id] as const,
   companionConfig: ['companion-config'] as const,
   companionMessages: ['companion-messages'] as const,

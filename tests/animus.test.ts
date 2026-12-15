@@ -84,7 +84,7 @@ describe('animus percentage', () => {
     close();
   });
 
-  it('keeps the percentage when content is deleted, but shows the real computation', async () => {
+  it('drops the percentage when content is deleted', async () => {
     const { db, close } = await createTestDb();
     const notes = notesRepo(db);
     const repo = animusRepo(db);
@@ -100,8 +100,11 @@ describe('animus percentage', () => {
     await db.run('DELETE FROM notes');
     const after = await repo.snapshot();
     expect(after.computed).toBe(0);
-    expect(after.percent).toBe(high.percent);
-    expect(after.percent).toBeGreaterThan(0);
+    expect(after.percent).toBe(0);
+    // The milestone remains a historical fact, but it no longer props up the
+    // percentage that describes the current library.
+    expect(high.percent).toBeGreaterThan(0);
+    expect(after.milestones.filter((milestone) => milestone.unlockedAt).length).toBeGreaterThan(0);
     close();
   });
 });

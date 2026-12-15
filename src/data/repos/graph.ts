@@ -9,7 +9,7 @@ import type { GraphData, GraphEdge } from '@/types';
 export function graphRepo(db: DbClient) {
   return {
     async load(): Promise<GraphData> {
-      const [notes, tags, projects, resources, snippets, links, noteTags, projectNotes, resourceNotes, noteSnippets] =
+      const [notes, tags, projects, resources, snippets, links, noteTags, projectNotes, resourceNotes, noteSnippets, assets, infraEdges] =
         await Promise.all([
           db.all<{ id: string; title: string }>('SELECT id, title FROM notes WHERE status = ?', ['active']),
           db.all<{ id: string; name: string }>('SELECT id, name FROM tags'),
@@ -21,6 +21,10 @@ export function graphRepo(db: DbClient) {
           db.all<{ project_id: string; note_id: string }>('SELECT project_id, note_id FROM project_notes'),
           db.all<{ resource_id: string; note_id: string }>('SELECT resource_id, note_id FROM resource_notes'),
           db.all<{ note_id: string; snippet_id: string }>('SELECT note_id, snippet_id FROM note_snippets'),
+          db.all<{ id: string; name: string }>('SELECT id, name FROM infra_assets WHERE merged_into IS NULL'),
+          db.all<{ source_id: string; target_id: string }>(
+            "SELECT source_id, target_id FROM infra_relations WHERE status = 'confirmed'",
+          ),
         ]);
 
       const edges: GraphEdge[] = [];
@@ -33,6 +37,9 @@ export function graphRepo(db: DbClient) {
       for (const item of projectNotes) push(item.project_id, item.note_id, 'project', `project:${item.project_id}:${item.note_id}`);
       for (const item of resourceNotes) push(item.resource_id, item.note_id, 'resource', `resource:${item.resource_id}:${item.note_id}`);
       for (const item of noteSnippets) push(item.note_id, item.snippet_id, 'snippet', `snippet:${item.note_id}:${item.snippet_id}`);
+      // Only confirmed infrastructure relations are edges. A proposal is not a
+      // stored fact, so the graph would be lying if it drew it.
+      for (const item of infraEdges) push(item.source_id, item.target_id, 'infra', `infra:${item.source_id}:${item.target_id}`);
 
       const connected = new Set<string>();
       for (const edge of edges) {
@@ -47,6 +54,7 @@ export function graphRepo(db: DbClient) {
           ...tags.map((t) => ({ id: t.id, label: `#${t.name}`, kind: 'tag' as const })),
           ...resources.map((r) => ({ id: r.id, label: r.title, kind: 'resource' as const })),
           ...snippets.map((s) => ({ id: s.id, label: s.name, kind: 'snippet' as const })),
+          ...assets.map((a) => ({ id: a.id, label: a.name, kind: 'asset' as const })),
         ],
         edges: edges.filter((edge) => connected.has(edge.source) && connected.has(edge.target)),
       };

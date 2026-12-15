@@ -5,9 +5,13 @@ import type {
   AnimusGoals,
   AnimusMilestone,
   AnimusSnapshot,
+  AnimusSyncPhase,
+  AnimusSyncResult,
+  AnimusSyncRun,
 } from '@/types';
-import { nowIso } from '@/lib/utils';
+import { nowIso, uuid } from '@/lib/utils';
 import { settingsRepo } from './settings';
+import { memorySequencesRepo } from './memorySequences';
 
 /**
  * ANIMUS SYNCHRONISATION
@@ -19,8 +23,7 @@ import { settingsRepo } from './settings';
  * Formula (see docs/ANIMUS.md):
  *
  *   progressᵢ = min(1, valueᵢ / targetᵢ)
- *   computed  = round(Σ progressᵢ × weightᵢ × 100)
- *   percent   = max(computed, stored high-water mark)
+ *   percent   = round(Σ progressᵢ × weightᵢ × 100)
  *
  * - Every weight is fixed and published (`ANIMUS_WEIGHTS`, sum = 1).
  * - `valueᵢ` counts real rows. An empty note adds nothing: the knowledge
@@ -28,8 +31,10 @@ import { settingsRepo } from './settings';
  * - `targetᵢ` is configurable (Settings → Compañero → Objetivos de Animus).
  *   The interface suggests a bigger target when a category is already full,
  *   so the goal can grow with the library without ever inventing progress.
- * - The stored high-water mark keeps the percentage from falling when a note
- *   is archived or deleted, and inactivity never lowers it.
+ * - The percentage is live. Delete a note or a project and it falls. Unlocked
+ *   milestones remain as history, but they never raise the current value.
+ * - `runSync()` stores a separate audit row with the real phases, counts and
+ *   issues. A repeated sync with no changes stores the same percentage.
  */
 
 export const ANIMUS_GOALS_KEY = 'animus.goals';
@@ -43,11 +48,12 @@ export const MASTERY_WORDS = 60;
 export const MASTERY_CHARS = 400;
 
 export const ANIMUS_WEIGHTS: Record<AnimusCategoryId, number> = {
-  knowledge: 0.25,
-  exploration: 0.2,
-  connections: 0.2,
-  projects: 0.2,
-  mastery: 0.15,
+  knowledge: 0.3,
+  exploration: 0.15,
+  connections: 0.15,
+  projects: 0.15,
+  mastery: 0.1,
+  sequences: 0.15,
 };
 
 export const ANIMUS_CATEGORY_ORDER: AnimusCategoryId[] = [
@@ -56,6 +62,7 @@ export const ANIMUS_CATEGORY_ORDER: AnimusCategoryId[] = [
   'connections',
   'projects',
   'mastery',
+  'sequences',
 ];
 
 interface CategoryMeta {
@@ -76,20 +83,22 @@ export const ANIMUS_CATEGORY_META: Record<AnimusCategoryId, CategoryMeta> = {
   },
   exploration: {
     label: 'Exploración',
-    description: 'Tecnologías y conceptos que has descubierto.',
+    description: 'Tecnologías, conceptos y fichas de infraestructura que has descubierto.',
     actions: [
       'Etiqueta las notas con la tecnología que tratan.',
       'Crea conceptos en el Universo para las ideas transversales.',
       'Añade entradas a la bóveda con su lenguaje y categoría.',
+      'Importa un inventario y acepta las fichas que sean reales.',
     ],
   },
   connections: {
     label: 'Conexiones',
-    description: 'Relaciones entre notas y conceptos.',
+    description: 'Relaciones entre notas, conceptos y recursos de infraestructura.',
     actions: [
       'Enlaza notas con [[enlaces wiki]] dentro del texto.',
       'Une notas desde el Universo del conocimiento.',
       'Revisa las propuestas del asistente y acepta las que tengan sentido.',
+      'Confirma o rechaza las relaciones que propone una importación.',
     ],
   },
   projects: {
@@ -110,6 +119,15 @@ export const ANIMUS_CATEGORY_META: Record<AnimusCategoryId, CategoryMeta> = {
       'Elimina lo obsoleto para que la nota siga siendo fiable.',
     ],
   },
+  sequences: {
+    label: 'Secuencias',
+    description: 'Secuencias creadas e hitos registrados en Memory Sequences.',
+    actions: [
+      'Crea secuencias para los proyectos y aprendizajes que quieras reconstruir.',
+      'Registra hitos cuando ocurran, no después.',
+      'Sincroniza para importar los timestamps que ya existen en la biblioteca.',
+    ],
+  },
 };
 
 export const DEFAULT_ANIMUS_GOALS: AnimusGoals = {
@@ -118,6 +136,7 @@ export const DEFAULT_ANIMUS_GOALS: AnimusGoals = {
   connections: 25,
   projects: 5,
   mastery: 12,
+  sequences: 20,
 };
 
 export interface AnimusMilestoneDefinition {
@@ -138,12 +157,20 @@ export const ANIMUS_MILESTONES: readonly AnimusMilestoneDefinition[] = [
 
 const GOAL_MAX = 500;
 
+/**
+ * Bump when the meaning of a category changes. Runs store this value in their
+ * metrics: comparing counters across two definitions would report elements as
+ * "removed" that never existed.
+ */
+const METRICS_VERSION = 3;
+
 interface Metrics {
   knowledge: number;
   exploration: number;
   connections: number;
   projects: number;
   mastery: number;
+  sequences: number;
   totals: AnimusSnapshot['totals'];
 }
 
@@ -173,6 +200,49 @@ async function count(db: DbClient, sql: string, params: (string | number)[] = []
   return Number(rows[0]?.total ?? 0);
 }
 
+interface SyncRow {
+  id: string;
+  started_at: string;
+  finished_at: string;
+  previous_percent: number;
+  current_percent: number;
+  notes_analyzed: number;
+  projects_analyzed: number;
+  new_elements: number;
+  modified_elements: number;
+  removed_elements: number;
+  issues: string;
+  phases: string;
+  metrics: string;
+}
+
+function parseJson<T>(value: string, fallback: T): T {
+  try {
+    const parsed = JSON.parse(value) as T;
+    return parsed ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function toSyncRun(row: SyncRow): AnimusSyncRun {
+  return {
+    id: row.id,
+    startedAt: row.started_at,
+    finishedAt: row.finished_at,
+    previousPercent: Number(row.previous_percent ?? 0),
+    currentPercent: Number(row.current_percent ?? 0),
+    notesAnalyzed: Number(row.notes_analyzed ?? 0),
+    projectsAnalyzed: Number(row.projects_analyzed ?? 0),
+    newElements: Number(row.new_elements ?? 0),
+    modifiedElements: Number(row.modified_elements ?? 0),
+    removedElements: Number(row.removed_elements ?? 0),
+    issues: parseJson<string[]>(row.issues, []),
+    phases: parseJson<AnimusSyncPhase[]>(row.phases, []),
+    metrics: parseJson<Record<string, number>>(row.metrics, {}),
+  };
+}
+
 export function animusRepo(db: DbClient) {
   const settings = settingsRepo(db);
 
@@ -193,6 +263,12 @@ export function animusRepo(db: DbClient) {
       projects,
       mastered,
       notes,
+      memoryFragments,
+      memoryEvents,
+      sequences,
+      milestones,
+      infraAssets,
+      infraRelations,
     ] = await Promise.all([
       count(db, `SELECT COUNT(*) AS total FROM notes WHERE ${substantiveFilter}`),
       count(
@@ -246,14 +322,51 @@ export function animusRepo(db: DbClient) {
             )`,
       ),
       count(db, "SELECT COUNT(*) AS total FROM notes WHERE status = 'active'"),
+      count(db, "SELECT COUNT(*) AS total FROM memory_fragments WHERE status = 'reviewed'"),
+      count(
+        db,
+        `SELECT COUNT(*) AS total FROM memory_events e
+          WHERE (e.entity_type = 'note' AND e.entity_id IN (SELECT id FROM notes WHERE ${substantiveFilter}))
+             OR (e.entity_type = 'project' AND e.entity_id IN (
+                  SELECT id FROM projects
+                   WHERE length(trim(description || objectives || documentation)) > 0))
+             OR (e.entity_type = 'concept' AND e.entity_id IN (SELECT id FROM concepts))
+             OR (e.entity_type = 'fragment' AND e.entity_id IN (
+                  SELECT id FROM memory_fragments WHERE status = 'reviewed'))
+             OR e.kind = 'milestone'`,
+      ),
+      count(db, "SELECT COUNT(*) AS total FROM memory_sequences WHERE status <> 'archived'"),
+      count(
+        db,
+        `SELECT COUNT(*) AS total FROM memory_milestones m
+           JOIN memory_sequences s ON s.id = m.sequence_id
+          WHERE s.status <> 'archived'`,
+      ),
+      // Infrastructure fichas count as discovered technology. Merged fichas do
+      // not count: they are history, not inventory. A deleted ficha falls out.
+      count(db, 'SELECT COUNT(*) AS total FROM infra_assets WHERE merged_into IS NULL'),
+      // Only confirmed relations are connections. A proposal is not a fact yet.
+      count(
+        db,
+        `SELECT COUNT(*) AS total FROM infra_relations r
+           JOIN infra_assets s ON s.id = r.source_id
+           JOIN infra_assets t ON t.id = r.target_id
+          WHERE r.status = 'confirmed' AND s.merged_into IS NULL AND t.merged_into IS NULL`,
+      ),
     ]);
 
     return {
       knowledge,
-      exploration: tags + concepts,
-      connections: notePairs + conceptNotes + conceptPairs,
+      exploration: tags + concepts + infraAssets,
+      connections: notePairs + conceptNotes + conceptPairs + infraRelations,
       projects,
       mastery: mastered,
+      // Sequence work, not the rows a sync generated by itself. `backfill()`
+      // writes hundreds of `memory_events` from stored timestamps on the first
+      // analysis; counting them filled this category without any sequence.
+      // Here: non-archived sequences plus milestones recorded in them. Both are
+      // rows the user created, and both fall when the sequence is removed.
+      sequences: sequences + milestones,
       totals: {
         notes,
         substantiveNotes: knowledge,
@@ -262,6 +375,11 @@ export function animusRepo(db: DbClient) {
         links: notePairs + conceptNotes + conceptPairs,
         documentedProjects: projects,
         masteredNotes: mastered,
+        memoryFragments,
+        memoryEvents,
+        sequences,
+        infraAssets,
+        infraRelations,
       },
     };
   };
@@ -276,6 +394,15 @@ export function animusRepo(db: DbClient) {
     return new Map(rows.map((row) => [row.key, row]));
   };
 
+  const latestSync = async (): Promise<AnimusSyncRun | null> => {
+    const rows = await db.all<SyncRow>(
+      `SELECT id, started_at, finished_at, previous_percent, current_percent, notes_analyzed, projects_analyzed,
+              new_elements, modified_elements, removed_elements, issues, phases, metrics
+         FROM animus_sync_runs ORDER BY finished_at DESC, id DESC LIMIT 1`,
+    );
+    return rows[0] ? toSyncRun(rows[0]) : null;
+  };
+
   const repo = {
     goals,
 
@@ -286,8 +413,9 @@ export function animusRepo(db: DbClient) {
     },
 
     /**
-     * Computes the snapshot and records progress. Only the high-water mark and
-     * new milestone rows are written; a read never lowers anything.
+     * Computes the live percentage and unlocks milestones. The percentage is
+     * never raised above the current rows: delete a note and it falls. The
+     * milestones stay as a historical record of what was once reached.
      */
     async snapshot(): Promise<AnimusSnapshot> {
       const [currentGoals, values] = await Promise.all([goals(), metrics()]);
@@ -320,29 +448,15 @@ export function animusRepo(db: DbClient) {
       );
 
       const timestamp = nowIso();
-      const stateRows = await db.all<{ high_water: number; updated_at: string }>(
-        'SELECT high_water, updated_at FROM animus_state WHERE id = 1',
-      );
-      const previous = stateRows[0] ?? null;
-      const highWater = Math.max(previous?.high_water ?? 0, computed);
-
-      if (!previous) {
-        await db.run('INSERT INTO animus_state(id, high_water, updated_at) VALUES (1, ?, ?)', [
-          highWater,
-          timestamp,
-        ]);
-      } else if (highWater > previous.high_water) {
-        await db.run('UPDATE animus_state SET high_water = ?, updated_at = ? WHERE id = 1', [
-          highWater,
-          timestamp,
-        ]);
-      }
-
-      const updatedAt = highWater > (previous?.high_water ?? 0) ? timestamp : (previous?.updated_at ?? timestamp);
+      const [stateRows, lastSync] = await Promise.all([
+        db.all<{ updated_at: string }>('SELECT updated_at FROM animus_state WHERE id = 1'),
+        latestSync(),
+      ]);
+      const updatedAt = lastSync?.finishedAt ?? stateRows[0]?.updated_at ?? timestamp;
 
       const stored = await milestoneRows();
       const missing = ANIMUS_MILESTONES.filter(
-        (milestone) => milestone.percent <= highWater && !stored.has(milestone.key),
+        (milestone) => milestone.percent <= computed && !stored.has(milestone.key),
       );
       if (missing.length) {
         await db.batch(
@@ -374,7 +488,7 @@ export function animusRepo(db: DbClient) {
       const locked = milestones.filter((milestone) => !milestone.unlockedAt);
 
       return {
-        percent: highWater,
+        percent: computed,
         computed,
         updatedAt,
         checkedAt: timestamp,
@@ -384,7 +498,190 @@ export function animusRepo(db: DbClient) {
         lastMilestone: unlocked.length ? (unlocked[unlocked.length - 1] ?? null) : null,
         nextMilestone: locked[0] ?? null,
         totals: values.totals,
+        lastSync,
       };
+    },
+
+    /** Real analysis: imports stored timestamps, scans the library, saves a run. */
+    async runSync(): Promise<AnimusSyncResult> {
+      const startedAt = nowIso();
+      const before = await repo.snapshot();
+      const previous = await latestSync();
+
+      const sequencesRepo = memorySequencesRepo(db);
+      const backfill = await sequencesRepo.backfill();
+
+      const [
+        notesAnalyzed,
+        projectsAnalyzed,
+        fragments,
+        sequenceCount,
+        eventCount,
+        unorganized,
+        concepts,
+        infraAssets,
+        infraRelations,
+        pendingInfraProposals,
+      ] = await Promise.all([
+        count(db, 'SELECT COUNT(*) AS total FROM notes'),
+        count(db, 'SELECT COUNT(*) AS total FROM projects'),
+        count(db, 'SELECT COUNT(*) AS total FROM memory_fragments'),
+        count(db, 'SELECT COUNT(*) AS total FROM memory_sequences'),
+        count(db, 'SELECT COUNT(*) AS total FROM memory_events'),
+        count(
+          db,
+          `SELECT COUNT(*) AS total FROM notes n WHERE n.status = 'active'
+             AND n.folder_id IS NULL
+             AND NOT EXISTS (SELECT 1 FROM note_tags nt WHERE nt.note_id = n.id)`,
+        ),
+        count(db, 'SELECT COUNT(*) AS total FROM concepts'),
+        count(db, 'SELECT COUNT(*) AS total FROM infra_assets WHERE merged_into IS NULL'),
+        count(db, "SELECT COUNT(*) AS total FROM infra_relations WHERE status = 'confirmed'"),
+        count(db, "SELECT COUNT(*) AS total FROM infra_import_items WHERE status = 'pending'"),
+      ]);
+
+      const phases: AnimusSyncPhase[] = [
+        { key: 'notes', label: 'Notas y documentación', count: notesAnalyzed },
+        { key: 'projects', label: 'Proyectos', count: projectsAnalyzed },
+        { key: 'concepts', label: 'Conceptos', count: concepts },
+        { key: 'fragments', label: 'Memory Fragments', count: fragments },
+        { key: 'assets', label: 'Fichas de infraestructura', count: infraAssets },
+        { key: 'infra-relations', label: 'Relaciones de infraestructura', count: infraRelations },
+        { key: 'sequences', label: 'Secuencias', count: sequenceCount },
+        { key: 'events', label: 'Acontecimientos totales', count: eventCount },
+        { key: 'backfill', label: 'Fechas importadas', count: backfill.inserted },
+        { key: 'unclassified', label: 'Sin clasificar', count: unorganized },
+      ];
+
+      const after = await repo.snapshot();
+      const currentMetrics: Record<string, number> = {
+        __version: METRICS_VERSION,
+        // Two runs can finish in the same millisecond. A row cursor is exact
+        // where a timestamp would tie, so "modified since the last run" never
+        // misses an event and never counts one twice.
+        eventRowId: await count(db, 'SELECT IFNULL(MAX(rowid), 0) AS total FROM memory_events'),
+        ...Object.fromEntries(after.categories.map((category) => [category.id, category.value])),
+      };
+      const comparable = Boolean(previous) && previous!.metrics.__version === METRICS_VERSION;
+      let newElements = 0;
+      let removedElements = 0;
+      if (previous && comparable) {
+        for (const category of after.categories) {
+          const old = previous.metrics[category.id] ?? 0;
+          if (category.value > old) newElements += category.value - old;
+          if (category.value < old) removedElements += old - category.value;
+        }
+      } else if (!previous) {
+        newElements = after.categories.reduce((sum, category) => sum + category.value, 0);
+      }
+
+      const previousCursor = previous?.metrics.eventRowId;
+      const modifiedElements = previous
+        ? previousCursor !== undefined && Number.isFinite(previousCursor)
+          ? await count(
+              db,
+              `SELECT COUNT(*) AS total FROM memory_events
+                WHERE source = 'live' AND rowid > ?
+                  AND kind IN ('note_updated', 'note_status', 'project_updated', 'project_status',
+                               'element_updated', 'fragment_status', 'goal_completed',
+                               'asset_updated', 'relation_status', 'merge_undone')`,
+              [previousCursor],
+            )
+          : await count(
+              db,
+              `SELECT COUNT(*) AS total FROM memory_events
+                WHERE source = 'live' AND occurred_at > ?
+                  AND kind IN ('note_updated', 'note_status', 'project_updated', 'project_status',
+                               'element_updated', 'fragment_status', 'goal_completed',
+                               'asset_updated', 'relation_status', 'merge_undone')`,
+              [previous.finishedAt],
+            )
+        : 0;
+
+      const issues: string[] = [];
+      if (previous && !comparable) {
+        issues.push('La definición de una categoría cambió: este análisis no compara contadores con el anterior.');
+      }
+      const emptyNotes = await count(
+        db,
+        "SELECT COUNT(*) AS total FROM notes WHERE length(trim(content)) = 0 AND status = 'active'",
+      );
+      if (emptyNotes) issues.push(`${emptyNotes} nota${emptyNotes === 1 ? '' : 's'} sin contenido.`);
+      if (unorganized) issues.push(`${unorganized} nota${unorganized === 1 ? '' : 's'} sin carpeta ni etiqueta.`);
+      const projectsWithoutNotes = await count(
+        db,
+        'SELECT COUNT(*) AS total FROM projects p WHERE NOT EXISTS (SELECT 1 FROM project_notes pn WHERE pn.project_id = p.id)',
+      );
+      if (projectsWithoutNotes) {
+        issues.push(`${projectsWithoutNotes} proyecto${projectsWithoutNotes === 1 ? '' : 's'} sin notas vinculadas.`);
+      }
+      const newFragments = await count(db, "SELECT COUNT(*) AS total FROM memory_fragments WHERE status = 'new'");
+      if (newFragments) issues.push(`${newFragments} fragmento${newFragments === 1 ? '' : 's'} sin revisar.`);
+      const conceptsWithoutNotes = await count(
+        db,
+        'SELECT COUNT(*) AS total FROM concepts c WHERE NOT EXISTS (SELECT 1 FROM concept_notes cn WHERE cn.concept_id = c.id)',
+      );
+      if (pendingInfraProposals) {
+        issues.push(
+          `${pendingInfraProposals} propuesta${pendingInfraProposals === 1 ? '' : 's'} de importación sin revisar.`,
+        );
+      }
+      if (conceptsWithoutNotes) {
+        issues.push(`${conceptsWithoutNotes} concepto${conceptsWithoutNotes === 1 ? '' : 's'} sin notas.`);
+      }
+
+      const finishedAt = nowIso();
+      const id = `sync-${uuid()}`;
+      const run: AnimusSyncRun = {
+        id,
+        startedAt,
+        finishedAt,
+        // The live percentage measured at the start of this run. The last
+        // stored run can be older than the library: after deleting notes it
+        // still says 64 %, and the dialog would show a drop that never happened.
+        previousPercent: before.percent,
+        currentPercent: after.percent,
+        notesAnalyzed,
+        projectsAnalyzed,
+        newElements,
+        modifiedElements,
+        removedElements,
+        issues,
+        phases,
+        metrics: currentMetrics,
+      };
+      await db.run(
+        `INSERT INTO animus_sync_runs(id, started_at, finished_at, previous_percent, current_percent, notes_analyzed, projects_analyzed,
+            new_elements, modified_elements, removed_elements, issues, phases, metrics)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          run.id,
+          run.startedAt,
+          run.finishedAt,
+          run.previousPercent,
+          run.currentPercent,
+          run.notesAnalyzed,
+          run.projectsAnalyzed,
+          run.newElements,
+          run.modifiedElements,
+          run.removedElements,
+          JSON.stringify(run.issues),
+          JSON.stringify(run.phases),
+          JSON.stringify(run.metrics),
+        ],
+      );
+
+      return { run, snapshot: await repo.snapshot() };
+    },
+
+    async history(limit = 30): Promise<AnimusSyncRun[]> {
+      const rows = await db.all<SyncRow>(
+        `SELECT id, started_at, finished_at, previous_percent, current_percent, notes_analyzed, projects_analyzed,
+                new_elements, modified_elements, removed_elements, issues, phases, metrics
+           FROM animus_sync_runs ORDER BY finished_at DESC, id DESC LIMIT ?`,
+        [Math.min(Math.max(limit, 1), 200)],
+      );
+      return rows.map(toSyncRun);
     },
 
     /** Marks milestones as announced, so the companion never repeats them. */

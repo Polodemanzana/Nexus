@@ -66,6 +66,8 @@ export function universeRepo(db: DbClient) {
         conceptNotes,
         conceptLinks,
         suggestions,
+        infraAssets,
+        infraRelations,
       ] = await Promise.all([
         db.all<NoteRow>(
           `SELECT n.id, n.title, substr(n.content, 1, ${EXCERPT}) AS excerpt, f.name AS folder_name
@@ -102,6 +104,12 @@ export function universeRepo(db: DbClient) {
         }>(
           `SELECT id, source_id, target_id, score, reason FROM link_suggestions
             WHERE status = 'pending' ORDER BY score DESC LIMIT 400`,
+        ),
+        db.all<{ id: string; name: string; kind: string; os: string; description: string; domain: string; tags: string }>(
+          `SELECT id, name, kind, os, description, domain, tags FROM infra_assets WHERE merged_into IS NULL`,
+        ),
+        db.all<EdgeRow>(
+          "SELECT source_id, target_id, 'infra' AS kind FROM infra_relations WHERE status = 'confirmed'",
         ),
       ]);
 
@@ -183,6 +191,17 @@ export function universeRepo(db: DbClient) {
         });
       }
 
+      for (const asset of infraAssets) {
+        add({
+          id: asset.id,
+          label: shortLabel(asset.name),
+          kind: 'asset',
+          region: infraRegion(asset.kind, asset.tags),
+          excerpt: [asset.os, asset.domain, asset.description].filter(Boolean).join(' · ').slice(0, 240),
+          tags: safeList(asset.tags),
+        });
+      }
+
       const edges: UniverseEdge[] = [];
       for (const link of noteLinks) {
         const kind = link.kind === 'manual' ? 'manual' : link.kind === 'ai-approved' ? 'ai' : 'link';
@@ -193,6 +212,7 @@ export function universeRepo(db: DbClient) {
       for (const row of noteSnippets) pushEdge(edges, row.source_id, row.target_id, 'snippet');
       for (const row of conceptNotes) pushEdge(edges, row.source_id, row.target_id, 'concept');
       for (const row of conceptLinks) pushEdge(edges, row.source_id, row.target_id, 'concept');
+      for (const row of infraRelations) pushEdge(edges, row.source_id, row.target_id, 'infra');
 
       const byId = new Map(nodes.map((node) => [node.id, node]));
       const kept = edges.filter((edge) => byId.has(edge.source) && byId.has(edge.target));
@@ -523,6 +543,33 @@ export function universeRepo(db: DbClient) {
   };
 
   return repo;
+}
+
+/** Region of an infrastructure ficha, from its kind. Never random. */
+function infraRegion(kind: string, tags: string): string {
+  switch (kind) {
+    case 'database':
+      return 'databases';
+    case 'network':
+    case 'domain':
+      return 'networking';
+    case 'tool':
+    case 'agent':
+      return 'cybersecurity';
+    case 'vm':
+      return 'virtualization';
+    case 'operating_system':
+      return 'systems';
+    case 'service':
+    case 'application':
+      return 'systems';
+    default: {
+      const list = safeList(tags);
+      if (list.some((tag) => tag.includes('windows'))) return 'windows';
+      if (list.some((tag) => tag.includes('linux') || tag.includes('ubuntu') || tag.includes('debian'))) return 'linux';
+      return 'systems';
+    }
+  }
 }
 
 function safeList(value: string | null | undefined): string[] {

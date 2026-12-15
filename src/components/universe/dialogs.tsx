@@ -18,6 +18,7 @@ const KIND_LABEL: Record<UniverseNodeKind, string> = {
   resource: 'recurso',
   snippet: 'bóveda',
   concept: 'concepto',
+  asset: 'ficha',
 };
 
 /** Small searchable picker used for manual note and concept links. */

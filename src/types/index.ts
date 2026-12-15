@@ -7,7 +7,7 @@ export type NoteStatus = 'active' | 'archived';
 export type ProjectStatus = 'planning' | 'in_progress' | 'on_hold' | 'completed' | 'archived';
 export type CaptureType = 'idea' | 'note' | 'command' | 'link' | 'task' | 'observation';
 export type AiRole = 'user' | 'assistant' | 'system';
-export type EntityKind = 'note' | 'project' | 'resource' | 'snippet' | 'tag' | 'folder';
+export type EntityKind = 'note' | 'project' | 'resource' | 'snippet' | 'tag' | 'folder' | 'asset';
 export type ThemeMode = 'dark' | 'light' | 'system';
 
 export interface Folder {
@@ -253,7 +253,7 @@ export interface GraphEdge {
   id: string;
   source: string;
   target: string;
-  kind: 'link' | 'tag' | 'project' | 'resource' | 'snippet' | 'folder';
+  kind: 'link' | 'tag' | 'project' | 'resource' | 'snippet' | 'folder' | 'infra';
 }
 
 export interface GraphData {
@@ -263,7 +263,7 @@ export interface GraphData {
 
 /* ---------------------------------------------------------- knowledge universe */
 
-export type UniverseNodeKind = 'note' | 'project' | 'resource' | 'snippet' | 'concept';
+export type UniverseNodeKind = 'note' | 'project' | 'resource' | 'snippet' | 'concept' | 'asset';
 export type UniverseEdgeKind =
   | 'link'
   | 'manual'
@@ -272,6 +272,7 @@ export type UniverseEdgeKind =
   | 'resource'
   | 'snippet'
   | 'concept'
+  | 'infra'
   | 'suggestion';
 
 export interface UniverseNode {
@@ -368,7 +369,13 @@ export interface SearchResults {
  * Animus: how organised and consolidated the library is. Every value below is
  * computed from SQLite rows, never from a constant.
  */
-export type AnimusCategoryId = 'knowledge' | 'exploration' | 'connections' | 'projects' | 'mastery';
+export type AnimusCategoryId =
+  | 'knowledge'
+  | 'exploration'
+  | 'connections'
+  | 'projects'
+  | 'mastery'
+  | 'sequences';
 
 export interface AnimusCategory {
   id: AnimusCategoryId;
@@ -403,11 +410,11 @@ export interface AnimusMilestone {
 }
 
 export interface AnimusSnapshot {
-  /** Global percentage: a high-water mark, so it never goes down. */
+  /** Current synchronisation: computed from the rows that exist right now. */
   percent: number;
-  /** What the data gives right now, before the high-water mark. */
+  /** The same live calculation, kept for compatibility with older clients. */
   computed: number;
-  /** When the global percentage last rose. */
+  /** Last real analysis, or the last time the computed value changed. */
   updatedAt: string;
   /** When this snapshot was read. */
   checkedAt: string;
@@ -424,7 +431,40 @@ export interface AnimusSnapshot {
     links: number;
     documentedProjects: number;
     masteredNotes: number;
+    memoryFragments: number;
+    memoryEvents: number;
+    sequences: number;
+    infraAssets: number;
+    infraRelations: number;
   };
+  lastSync: AnimusSyncRun | null;
+}
+
+export interface AnimusSyncPhase {
+  key: string;
+  label: string;
+  count: number;
+}
+
+export interface AnimusSyncRun {
+  id: string;
+  startedAt: string;
+  finishedAt: string;
+  previousPercent: number;
+  currentPercent: number;
+  notesAnalyzed: number;
+  projectsAnalyzed: number;
+  newElements: number;
+  modifiedElements: number;
+  removedElements: number;
+  issues: string[];
+  phases: AnimusSyncPhase[];
+  metrics: Record<string, number>;
+}
+
+export interface AnimusSyncResult {
+  run: AnimusSyncRun;
+  snapshot: AnimusSnapshot;
 }
 
 export type CompanionPersonality =
@@ -496,6 +536,130 @@ export interface BackupInfo {
   notes: number;
   files: number;
   path: string;
+}
+
+/* ------------------------------------------------ memory sequences */
+
+export type MemorySequenceCategory = 'project' | 'learning' | 'discovery' | 'infrastructure' | 'personal';
+export type MemorySequenceStatus = 'active' | 'completed' | 'archived';
+export type MemoryEventKind =
+  | 'note_created'
+  | 'note_updated'
+  | 'note_status'
+  | 'note_deleted'
+  | 'project_created'
+  | 'project_updated'
+  | 'project_status'
+  | 'project_deleted'
+  | 'relation_created'
+  | 'relation_status'
+  | 'asset_created'
+  | 'asset_updated'
+  | 'asset_deleted'
+  | 'asset_merged'
+  | 'merge_undone'
+  | 'concept_created'
+  | 'concept_updated'
+  | 'concept_linked'
+  | 'fragment_created'
+  | 'fragment_status'
+  | 'element_created'
+  | 'element_updated'
+  | 'element_relation'
+  | 'goal_created'
+  | 'goal_completed'
+  | 'sequence_created'
+  | 'sequence_updated'
+  | 'project_linked'
+  | 'element_linked'
+  | 'milestone';
+
+export type MemoryEventEntityType =
+  | 'note'
+  | 'project'
+  | 'concept'
+  | 'snippet'
+  | 'resource'
+  | 'fragment'
+  | 'element'
+  | 'goal'
+  | 'sequence'
+  | 'asset';
+
+export interface MemorySequence {
+  id: string;
+  name: string;
+  description: string;
+  category: MemorySequenceCategory;
+  status: MemorySequenceStatus;
+  startedAt: string;
+  lastActivityAt: string;
+  archivedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  projectIds: string[];
+  eventCount: number;
+  milestoneCount: number;
+  fragmentCount: number;
+  elementCount: number;
+}
+
+export interface MemorySequenceProject {
+  projectId: string;
+  name: string;
+  status: ProjectStatus;
+}
+
+export interface MemorySequenceElement {
+  id: string;
+  sequenceId: string;
+  entityType: MemoryEventEntityType;
+  entityId: string;
+  label: string;
+  createdAt: string;
+}
+
+export interface MemoryEvent {
+  id: string;
+  sequenceId: string | null;
+  kind: MemoryEventKind;
+  entityType: MemoryEventEntityType;
+  entityId: string;
+  projectId: string | null;
+  title: string;
+  detail: string;
+  occurredAt: string;
+  source: 'live' | 'backfill' | 'manual';
+  sourceKey: string | null;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+  relatedEventIds: string[];
+}
+
+export interface MemoryMilestone {
+  id: string;
+  sequenceId: string;
+  title: string;
+  description: string;
+  occurredAt: string;
+  sourceEventId: string | null;
+  createdAt: string;
+}
+
+export interface MemorySequenceDetail {
+  sequence: MemorySequence;
+  projects: MemorySequenceProject[];
+  elements: MemorySequenceElement[];
+  events: MemoryEvent[];
+  milestones: MemoryMilestone[];
+  stats: {
+    events: number;
+    linkedProjects: number;
+    linkedElements: number;
+    fragments: number;
+    milestones: number;
+    backfilledEvents: number;
+  };
 }
 
 /* ------------------------------------------------ memory fragments */
@@ -630,4 +794,217 @@ export interface ProjectUniverseData {
   relations: ProjectElementRelation[];
   goals: ProjectGoal[];
   stats: ProjectUniverseStats;
+}
+
+/* ------------------------------------------------ infrastructure inventory */
+
+export type InfraAssetKind =
+  | 'server'
+  | 'vm'
+  | 'workstation'
+  | 'device'
+  | 'domain'
+  | 'network'
+  | 'operating_system'
+  | 'application'
+  | 'service'
+  | 'database'
+  | 'agent'
+  | 'tool'
+  | 'user'
+  | 'group'
+  | 'other';
+
+export type InfraAssetStatus = 'active' | 'inactive' | 'retired';
+
+export type InfraIdentifierKind =
+  | 'name'
+  | 'hostname'
+  | 'fqdn'
+  | 'domain'
+  | 'ipv4'
+  | 'ipv6'
+  | 'username'
+  | 'service';
+
+export type InfraRelationKind =
+  | 'monitors'
+  | 'installed_on'
+  | 'hosts'
+  | 'runs'
+  | 'depends_on'
+  | 'member_of'
+  | 'belongs_to_network'
+  | 'manages'
+  | 'uses'
+  | 'protects'
+  | 'part_of';
+
+export type InfraRelationStatus = 'proposed' | 'confirmed' | 'rejected';
+
+export interface InfraMention {
+  name: string;
+  kind: InfraAssetKind;
+  relation: InfraRelationKind;
+  direction: 'from_host' | 'to_host';
+  confidence: number;
+  evidence: string;
+}
+
+export interface InfraIdentifier {
+  id: string;
+  asset_id: string;
+  kind: InfraIdentifierKind;
+  value: string;
+  normalized: string;
+  source: string;
+  created_at: string;
+}
+
+export interface InfraRelationDraft {
+  key: string;
+  hostKey: string;
+  hostName: string;
+  hostKind: InfraAssetKind;
+  targetName: string;
+  targetKind: InfraAssetKind;
+  kind: InfraRelationKind;
+  direction: 'from_host' | 'to_host';
+  confidence: number;
+  evidence: string;
+}
+
+export interface InfraAsset {
+  id: string;
+  kind: InfraAssetKind;
+  name: string;
+  name_normalized: string;
+  hostname: string;
+  fqdn: string;
+  domain: string;
+  os: string;
+  description: string;
+  status: InfraAssetStatus;
+  environment: string;
+  tags: string[];
+  metadata: Record<string, unknown>;
+  source: string;
+  import_id: string | null;
+  merged_into: string | null;
+  merged_at: string | null;
+  created_at: string;
+  updated_at: string;
+  identifier_count?: number;
+  relation_count?: number;
+}
+
+export interface InfraAssetLink {
+  id: string;
+  asset_id: string;
+  entity_type: 'note' | 'project';
+  entity_id: string;
+  created_at: string;
+  title?: string;
+}
+
+export interface InfraRelation {
+  id: string;
+  source_id: string;
+  target_id: string;
+  source_name: string;
+  source_kind: InfraAssetKind;
+  target_name: string;
+  target_kind: InfraAssetKind;
+  kind: InfraRelationKind;
+  source: string;
+  confidence: number;
+  status: InfraRelationStatus;
+  evidence: string;
+  created_at: string;
+  decided_at: string | null;
+}
+
+export interface InfraAssetDetail {
+  asset: InfraAsset;
+  identifiers: InfraIdentifier[];
+  relations: InfraRelation[];
+  links: InfraAssetLink[];
+  mergedFrom: { id: string; name: string }[];
+}
+
+/** Result of comparing a candidate with the stored fichas. */
+export interface InfraMatch {
+  assetId: string;
+  name: string;
+  kind: InfraAssetKind;
+  confidence: number;
+  reasons: string[];
+}
+
+export interface InfraCandidateMatch extends InfraMatch {
+  candidateKey: string;
+  candidateName: string;
+  reasons: string[];
+}
+
+export type InfraImportSection = 'new' | 'match' | 'relation';
+export type InfraImportItemStatus = 'pending' | 'accepted' | 'rejected';
+export type InfraImportStatus = 'review' | 'applied' | 'cancelled';
+
+export interface InfraImportItem {
+  id: string;
+  import_id: string;
+  section: InfraImportSection;
+  status: InfraImportItemStatus;
+  title: string;
+  payload: Record<string, unknown>;
+  match_asset_id: string | null;
+  match_confidence: number;
+  match_reason: string;
+  created_at: string;
+  decided_at: string | null;
+}
+
+export interface InfraImportSession {
+  id: string;
+  status: InfraImportStatus;
+  files: { name: string; size: number }[];
+  totals: { files: number; candidates: number; identifiers: number; relations: number };
+  created_at: string;
+  decided_at: string | null;
+  applied_at: string | null;
+  items: InfraImportItem[];
+}
+
+export interface InfraImportSummary {
+  id: string;
+  status: InfraImportStatus;
+  files: { name: string; size: number }[];
+  totals: Record<string, number>;
+  created_at: string;
+  applied_at: string | null;
+  pending: number;
+  accepted: number;
+  rejected: number;
+}
+
+export interface InfraMergeRecord {
+  id: string;
+  target_id: string;
+  target_name: string;
+  merged_ids: string[];
+  merged_names: string[];
+  fields: Record<string, string>;
+  created_at: string;
+  undone_at: string | null;
+}
+
+export interface InfraOverview {
+  assets: number;
+  relations: number;
+  confirmed: number;
+  proposed: number;
+  pendingImports: number;
+  merges: InfraMergeRecord[];
+  byKind: { kind: InfraAssetKind; count: number }[];
 }

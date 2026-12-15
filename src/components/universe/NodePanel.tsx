@@ -13,6 +13,7 @@ import {
   Link2,
   Link2Off,
   Pencil,
+  Server,
   Sparkles,
   SquareLibrary,
   Trash2,
@@ -29,6 +30,7 @@ const KIND_ICON: Record<UniverseNodeKind, typeof FileText> = {
   resource: SquareLibrary,
   snippet: Code2,
   concept: Sparkles,
+  asset: Server,
 };
 
 const KIND_LABEL: Record<UniverseNodeKind, string> = {
@@ -37,6 +39,7 @@ const KIND_LABEL: Record<UniverseNodeKind, string> = {
   resource: 'Recurso',
   snippet: 'Entrada de la bóveda',
   concept: 'Concepto',
+  asset: 'Ficha de infraestructura',
 };
 
 const EDGE_LABEL: Record<UniverseEdge['kind'], string> = {
@@ -47,6 +50,7 @@ const EDGE_LABEL: Record<UniverseEdge['kind'], string> = {
   resource: 'Nota del recurso',
   snippet: 'Entrada de la bóveda',
   concept: 'Concepto',
+  infra: 'Relación de infraestructura',
   suggestion: 'Propuesta pendiente',
 };
 
@@ -58,6 +62,7 @@ const EDGE_COLOR: Record<UniverseEdge['kind'], string> = {
   resource: '#9db08c',
   snippet: '#c99a88',
   concept: '#d9b36c',
+  infra: '#7fb2a3',
   suggestion: 'var(--warning)',
 };
 

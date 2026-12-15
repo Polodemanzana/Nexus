@@ -1,5 +1,6 @@
 import * as React from 'react';
-import { Activity, ChevronRight, Info, RefreshCw, Sparkles } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Activity, Archive, ChevronRight, Info, RefreshCw, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge, Card, Skeleton, Spinner } from '@/components/ui/card';
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -55,7 +56,7 @@ export function AnimusPanel() {
                     <span className="ml-0.5 text-[17px] text-[var(--foreground-subtle)]">%</span>
                   </span>
                   <span className="pb-1.5 text-[10.5px] leading-tight text-[var(--foreground-subtle)]">
-                    {snapshot ? `datos: ${snapshot.computed} %` : 'calculando'}
+                    {snapshot ? `en vivo: ${snapshot.computed} %` : 'calculando'}
                     {updated ? <span className="block">actualizado {updated}</span> : null}
                   </span>
                 </div>
@@ -102,6 +103,12 @@ export function AnimusPanel() {
                   <Sparkles className="size-3" />
                   Preguntar
                 </Button>
+                <Button asChild variant="ghost" size="sm" className="h-6 text-[10.5px]">
+                  <Link to="/animus">
+                    <Archive className="size-3" />
+                    Archivo
+                  </Link>
+                </Button>
                 <Button variant="secondary" size="sm" className="h-6 text-[10.5px]" onClick={() => setDetails(true)}>
                   Cómo subir
                 </Button>
@@ -116,8 +123,8 @@ export function AnimusPanel() {
           <DialogHeader>
             <DialogTitle>Desglose de sincronización</DialogTitle>
             <p className="text-[11px] leading-relaxed text-[var(--foreground-muted)]">
-              Cada categoría pesa lo que indica la barra. El porcentaje global es la suma ponderada, y nunca baja
-              respecto a su máximo anterior.
+              Cada categoría pesa lo que indica la barra. El porcentaje global es la suma ponderada de lo que hay
+              ahora: si borras contenido, baja. El historial de análisis se guarda aparte.
             </p>
           </DialogHeader>
           <DialogBody className="space-y-3">
@@ -146,8 +153,8 @@ export function AnimusPanel() {
                 <div className="flex flex-wrap items-center gap-2 rounded-[9px] bg-[var(--surface-2)] px-3 py-2 text-[10.5px] text-[var(--foreground-muted)]">
                   <Info className="size-3.5 shrink-0 text-[var(--foreground-subtle)]" />
                   <span>
-                    Los objetivos se cambian en Configuración → Compañero. Al subirlos, el máximo ya conseguido se
-                    conserva.
+                    Los objetivos se cambian en Configuración → Compañero. El porcentaje siempre describe la
+                    biblioteca actual; los hitos ya alcanzados se conservan como historial.
                   </span>
                 </div>
               </>

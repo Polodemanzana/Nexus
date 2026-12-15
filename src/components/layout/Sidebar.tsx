@@ -1,5 +1,6 @@
 import { NavLink, useLocation } from 'react-router-dom';
 import {
+  Activity,
   Bot,
   Brain,
   Boxes,
@@ -10,6 +11,7 @@ import {
   Network,
   NotebookPen,
   Orbit,
+  Server,
   Settings,
   SquareLibrary,
   Terminal,
@@ -36,6 +38,8 @@ const SECTIONS: { label: string; items: Item[] }[] = [
   {
     label: 'Explorar',
     items: [
+      { to: '/animus', label: 'Animus', icon: Activity },
+      { to: '/infra', label: 'Infraestructura', icon: Server },
       { to: '/universe', label: 'Universo', icon: Orbit },
       { to: '/graph', label: 'Grafo', icon: Network },
       { to: '/memory', label: 'Memory Fragments', icon: Brain },

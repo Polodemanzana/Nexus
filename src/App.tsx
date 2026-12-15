@@ -21,6 +21,9 @@ import { ProjectUniversePage } from '@/pages/ProjectUniversePage';
 import { GraphPage } from '@/pages/GraphPage';
 import { UniversePage } from '@/pages/UniversePage';
 import { MemoryFragmentsPage } from '@/pages/MemoryFragmentsPage';
+import { AnimusPage } from '@/pages/AnimusPage';
+import { InfraPage } from '@/pages/InfraPage';
+import { MemorySequencePage } from '@/pages/MemorySequencePage';
 import { ResourcesPage } from '@/pages/ResourcesPage';
 import { AiPage } from '@/pages/AiPage';
 import { TemplatesPage } from '@/pages/TemplatesPage';
@@ -95,6 +98,8 @@ export default function App() {
             <Route path="/projects" element={<ProjectsPage />} />
             <Route path="/projects/:id" element={<ProjectDetailPage />} />
             <Route path="/projects/:id/universe" element={<ProjectUniversePage />} />
+            <Route path="/animus" element={<AnimusPage />} />
+            <Route path="/infra" element={<InfraPage />} />
             <Route path="/universe" element={<UniversePage />} />
             <Route path="/memory" element={<MemoryFragmentsPage />} />
             <Route path="/graph" element={<GraphPage />} />
@@ -104,6 +109,7 @@ export default function App() {
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
+          <Route path="/animus/sequences/:id" element={<MemorySequencePage />} />
           </Routes>
           <CompanionDock />
           <Toaster

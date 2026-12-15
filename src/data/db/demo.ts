@@ -1221,6 +1221,9 @@ export async function removeDemoLibrary(db: DbClient): Promise<{ removed: number
                    AND id NOT IN (SELECT DISTINCT tag_id FROM snippet_tags)
                    AND id NOT IN (SELECT DISTINCT tag_id FROM resource_tags)`);
   await db.run('DELETE FROM activity_log WHERE entity_id LIKE ?', [`${DEMO_PREFIX}%`]);
+  // Demo events must not survive as if they were real memory history.
+  await db.run('DELETE FROM memory_events WHERE entity_id LIKE ?', [`${DEMO_PREFIX}%`]);
+  await db.run('DELETE FROM memory_sequences WHERE id LIKE ?', [`${DEMO_PREFIX}%`]);
   await db.run('DELETE FROM settings WHERE key = ?', [DEMO_SETTING]);
   return { removed };
 }

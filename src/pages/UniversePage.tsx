@@ -43,6 +43,7 @@ const KIND_COLOR: Record<UniverseNodeKind, string> = {
   resource: '#9db08c',
   snippet: '#c99a88',
   concept: '#d9b36c',
+  asset: '#7fb2a3',
 };
 
 /** The light theme needs darker fills to stay legible on parchment. */
@@ -52,6 +53,7 @@ const LIGHT_KIND_COLOR: Record<UniverseNodeKind, string> = {
   resource: '#5f7b55',
   snippet: '#a4614c',
   concept: '#9a7226',
+  asset: '#3f7367',
 };
 
 /** Shapes are the second channel of meaning, after colour. */
@@ -61,6 +63,7 @@ const KIND_SHAPE: Record<UniverseNodeKind, string> = {
   resource: 'diamond',
   snippet: 'round-tag',
   concept: 'ellipse',
+  asset: 'round-hexagon',
 };
 
 const KIND_LABEL: Record<UniverseNodeKind, string> = {
@@ -69,6 +72,7 @@ const KIND_LABEL: Record<UniverseNodeKind, string> = {
   resource: 'Recursos',
   snippet: 'Bóveda',
   concept: 'Conceptos',
+  asset: 'Infraestructura',
 };
 
 /** Alternating label side keeps neighbours from stacking the same way. */
@@ -664,6 +668,9 @@ export function UniversePage() {
         break;
       case 'snippet':
         navigate(`/vault?focus=${node.id}`);
+        break;
+      case 'asset':
+        navigate(`/infra?asset=${node.id}`);
         break;
       default:
         setSelectedId(node.id);

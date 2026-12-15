@@ -8,11 +8,11 @@ import { ANIMUS_CATEGORY_META, DEFAULT_ANIMUS_GOALS } from '@/data/repos/animus'
 import type { AnimusCategoryId, AnimusGoals } from '@/types';
 import { toast } from 'sonner';
 
-const ORDER: AnimusCategoryId[] = ['knowledge', 'exploration', 'connections', 'projects', 'mastery'];
+const ORDER: AnimusCategoryId[] = ['knowledge', 'exploration', 'connections', 'projects', 'mastery', 'sequences'];
 
 /**
- * Animus objectives. Raising a target makes the goal grow with the library;
- * the stored high-water mark keeps the percentage already earned.
+ * Animus objectives. Raising a target changes the share each category can
+ * contribute; the percentage always describes the library as it is now.
  */
 export function AnimusSettings() {
   const animus = useAnimus();
@@ -46,7 +46,7 @@ export function AnimusSettings() {
       <CardContent className="space-y-3">
         <p className="text-[11px] leading-relaxed text-[var(--foreground-muted)]">
           Cada objetivo es la cantidad de unidades que hace falta para que esa categoría llegue al 100 %. Las notas
-          vacías no cuentan. Al subir un objetivo, la sincronización ya conseguida no baja.
+          vacías no cuentan. Si borras contenido, el porcentaje baja: refleja lo que hay ahora, no un máximo antiguo.
         </p>
 
         <div className="grid gap-3 sm:grid-cols-2">

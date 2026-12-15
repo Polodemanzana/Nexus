@@ -43,12 +43,25 @@ for the schema (imported by the app, the service and the tests).
 | `ai_sources` | citations attached to an answer: note id, title, excerpt, score |
 | `note_chunks` | RAG chunks with JSON embedding, model name, unique `(note_id, chunk_index)` |
 
-### Animus & companion (migration 7)
+### Infrastructure (migration 11)
 
 | Table | Purpose |
 | --- | --- |
-| `animus_state` | single row (`id = 1`): `high_water` percentage and the timestamp of its last rise |
+| `infra_imports` | review session for one import: status (`review`/`applied`/`cancelled`), files, totals |
+| `infra_import_items` | one proposal: section (`new`/`match`/`relation`), status, JSON payload, match id/confidence/reason |
+| `infra_assets` | ficha: kind, normalised name, hostname, FQDN, domain, OS, tags, provenance, `merged_into` |
+| `infra_identifiers` | comparable values (name, hostname, fqdn, domain, ipv4, ipv6); unique per ficha |
+| `infra_relations` | source, target, kind, source of the data, confidence, status, evidence; unique triple |
+| `infra_asset_links` | ficha ↔ note / project |
+| `infra_merges` | merge history plus the reversible snapshot of every affected row |
+
+### Animus & companion (migrations 7 and 10)
+
+| Table | Purpose |
+| --- | --- |
+| `animus_state` | legacy single row (`id = 1`); the displayed percentage is computed live and no longer reads `high_water` |
 | `animus_milestones` | one row per unlocked threshold (`key` PK, `percent`, `unlocked_at`, `notified_at`); `INSERT OR IGNORE` makes each milestone unique |
+| `animus_sync_runs` | one row per Synchronize: previous/current percentage, notes and projects analysed, new/modified/removed elements, issues, phases and metrics |
 | `companion_messages` | companion transcript: role, kind (chat/greeting/milestone/system), provider, model, `sources` JSON with the note citations; trimmed to the newest 200 rows |
 
 The companion configuration is JSON in `settings` → `companion.config`; the Animus
@@ -95,3 +108,41 @@ Tabla `memory_fragments`:
 - discovered_at, updated_at
 
 Índices: `memory_fragments(status, discovered_at DESC)`, `memory_fragments(category)`.
+
+## Migración 10 — Memory Sequences
+
+Tablas aditivas:
+
+- `memory_sequences`: id, name, description, category, status, started_at,
+  last_activity_at, archived_at, created_at, updated_at.
+- `memory_sequence_projects`: vínculo secuencia ↔ proyecto (PK compuesta).
+- `memory_sequence_elements`: referencias a notas, conceptos, fragmentos, elementos,
+  objetivos o proyectos; no copia contenido.
+- `memory_events`: acontecimientos reales con `kind`, `entity_type`, `entity_id`,
+  `project_id`, título, detalle, `occurred_at`, `source` (live/backfill/manual),
+  `source_key` único y `metadata` JSON.
+- `memory_milestones`: hitos manuales de una secuencia, con `occurred_at` y
+  `source_event_id` opcional.
+- `animus_sync_runs`: historial de Synchronize, independiente del porcentaje actual.
+
+Los triggers de SQLite registran eventos al crear o modificar notas, proyectos,
+relaciones, conceptos, fragmentos, elementos y objetivos. `backfill()` solo importa
+fechas ya almacenadas y las marca `source = 'backfill'`; no inventa historial anterior
+a la migración.
+
+## Migración 11 — Infraestructura
+
+Tablas aditivas: `infra_imports`, `infra_import_items`, `infra_assets`,
+`infra_identifiers`, `infra_relations`, `infra_asset_links` e `infra_merges`.
+
+- Un índice único parcial (`kind, name_normalized WHERE merged_into IS NULL`) impide
+dos fichas activas con el mismo nombre y tipo sin bloquear el historial de fusiones.
+- `infra_identifiers(kind, normalized)` es el índice de comparación de duplicados.
+- `infra_relations` es única por `(source_id, target_id, kind)`, así que reapuntar una
+fusión no puede crear duplicados.
+- Los triggers `memory_asset_*`, `memory_infra_relation_*` e `memory_infra_merge_*`
+escriben eventos con `source_key` único: repetir una operación no duplica historial.
+- `infra_merges.snapshot` guarda las filas completas anteriores a una fusión y
+`undoMerge()` las restaura en una transacción.
+
+Detalle funcional en `docs/INFRASTRUCTURE.md`.

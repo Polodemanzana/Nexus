@@ -20,6 +20,7 @@ const COLORS: Record<EntityKind, string> = {
   resource: '#8fa98a',
   snippet: '#c98b7a',
   folder: '#b3a48f',
+  asset: '#7fb2a3',
 };
 
 const LABELS: { kind: EntityKind; label: string }[] = [
@@ -28,6 +29,7 @@ const LABELS: { kind: EntityKind; label: string }[] = [
   { kind: 'tag', label: 'Etiquetas' },
   { kind: 'resource', label: 'Recursos' },
   { kind: 'snippet', label: 'Fragmentos' },
+  { kind: 'asset', label: 'Infraestructura' },
 ];
 
 export function GraphPage() {
@@ -45,6 +47,7 @@ export function GraphPage() {
     resource: true,
     snippet: true,
     folder: true,
+    asset: true,
   });
   const [search, setSearch] = React.useState('');
   const [selectedId] = React.useState<string | null>(null);
@@ -164,6 +167,9 @@ export function GraphPage() {
           break;
         case 'tag':
           navigate(`/notes?tag=${encodeURIComponent(event.target.data('label').replace(/^#/, ''))}`);
+          break;
+        case 'asset':
+          navigate(`/infra?asset=${data.id}`);
           break;
         default:
           break;
